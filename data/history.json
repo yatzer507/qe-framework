@@ -1,5 +1,90 @@
 [
   {
+    "id": "49038468931",
+    "source": "github",
+    "suite": "k6",
+    "env": "qa",
+    "browser": "all",
+    "grep": "",
+    "k6Scenario": "smoke",
+    "apiBaseUrl": "",
+    "k6": {
+      "scenario": "smoke",
+      "requests": 20,
+      "rps": 0.54,
+      "p95": 219.6,
+      "avg": 160.5,
+      "errorRate": 0,
+      "checksRate": 1,
+      "vusMax": 1,
+      "thresholds": [
+        {
+          "metric": "http_req_duration",
+          "expr": "p(99)<1500",
+          "ok": true
+        },
+        {
+          "metric": "http_req_duration",
+          "expr": "p(95)<800",
+          "ok": true
+        },
+        {
+          "metric": "http_req_failed",
+          "expr": "rate<0.01",
+          "ok": true
+        },
+        {
+          "metric": "checks",
+          "expr": "rate>0.99",
+          "ok": true
+        },
+        {
+          "metric": "http_req_duration{name:search}",
+          "expr": "p(95)<800",
+          "ok": true
+        },
+        {
+          "metric": "http_req_duration{name:product_detail}",
+          "expr": "p(95)<600",
+          "ok": true
+        },
+        {
+          "metric": "flow_errors",
+          "expr": "rate<0.02",
+          "ok": true
+        },
+        {
+          "metric": "http_req_duration{name:login}",
+          "expr": "p(95)<1000",
+          "ok": true
+        },
+        {
+          "metric": "http_req_duration{name:products_list}",
+          "expr": "p(95)<800",
+          "ok": true
+        }
+      ]
+    },
+    "totals": {
+      "total": 9,
+      "passed": 9,
+      "failed": 0,
+      "flaky": 0,
+      "skipped": 0
+    },
+    "failures": [],
+    "durationMs": 36866,
+    "status": "passed",
+    "startedAt": "2026-12-12T23:09:46.984Z",
+    "finishedAt": "2026-12-12T23:10:24.031Z",
+    "actor": "yatzer507",
+    "sha": "403a152",
+    "links": {
+      "actions": "https://github.com/yatzer507/qe-framework/actions/runs/49038468931",
+      "k6": "runs/49038468931/k6.html"
+    }
+  },
+  {
     "id": "49037917625",
     "source": "github",
     "suite": "e2e",
