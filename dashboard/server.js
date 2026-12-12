@@ -1,0 +1,330 @@
+/**
+ * Servidor local del dashboard: sirve la página y ejecuta el framework en esta máquina.
+ *   npm run dashboard          -> http://localhost:4173
+ * Solo escucha en 127.0.0.1. Sin dependencias: usa los módulos de Node.
+ */
+import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn, spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { normalizeRequest, playwrightArgs, k6Args, findSuite } from './public/js/catalog.js';
+import { summarizePlaywright, summarizeK6, readJson, stripAnsi } from './lib/summarize.js';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(HERE, '..');
+const PUBLIC_DIR = path.join(HERE, 'public');
+const DATA_DIR = path.resolve(ROOT, process.env.DASHBOARD_DATA_DIR || 'dashboard-data');
+const RUNS_DIR = path.join(DATA_DIR, 'runs');
+const HISTORY_FILE = path.join(DATA_DIR, 'history.json');
+const PORT = Number(process.env.DASHBOARD_PORT || process.env.PORT || 4173);
+const HOST = '127.0.0.1';
+const MAX_HISTORY = 200;
+const MAX_LOG_BYTES = 5 * 1024 * 1024;
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.js': 'text/javascript; charset=utf-8',
+  '.mjs': 'text/javascript; charset=utf-8',
+  '.css': 'text/css; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.svg': 'image/svg+xml',
+  '.png': 'image/png',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.webm': 'video/webm',
+  '.zip': 'application/zip',
+  '.txt': 'text/plain; charset=utf-8',
+  '.ico': 'image/x-icon',
+  '.woff2': 'font/woff2',
+};
+
+fs.mkdirSync(RUNS_DIR, { recursive: true });
+
+// ---------------------------------------------------------------- historial
+
+let history = loadHistory();
+
+function loadHistory() {
+  const list = readJson(HISTORY_FILE) || [];
+  // Una ejecución que quedó "running" es de un servidor que se detuvo a la mitad
+  for (const run of list) {
+    if (run.status === 'running') {
+      run.status = 'error';
+      run.message = 'El servidor del dashboard se detuvo durante la ejecución';
+    }
+  }
+  return list;
+}
+
+function saveHistory() {
+  history = history.slice(0, MAX_HISTORY);
+  const tmp = `${HISTORY_FILE}.tmp`;
+  fs.writeFileSync(tmp, JSON.stringify(history, null, 2));
+  fs.renameSync(tmp, HISTORY_FILE);
+}
+
+// ---------------------------------------------------------------- ejecuciones
+
+/** Ejecución en curso: { run, child, log: string[], logBytes, clients: Set<res>, cancelled } */
+let current = null;
+
+function binOf(pkg, name) {
+  // Se lee directo de node_modules: algunos paquetes (allure) no exportan package.json
+  const pkgJson = path.join(ROOT, 'node_modules', ...pkg.split('/'), 'package.json');
+  if (!fs.existsSync(pkgJson)) throw new Error(`Falta el paquete ${pkg}: ejecuta npm install`);
+  const { bin } = JSON.parse(fs.readFileSync(pkgJson, 'utf8'));
+  const rel = typeof bin === 'string' ? bin : bin[name];
+  return path.join(path.dirname(pkgJson), rel);
+}
+
+const k6Available = () => spawnSync('k6', ['version'], { stdio: 'ignore' }).status === 0;
+
+function newRunId() {
+  const d = new Date();
+  const p = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+}
+
+function emit(event, data) {
+  for (const res of current?.clients || []) sse(res, event, data);
+}
+
+function appendLog(chunk) {
+  const text = stripAnsi(chunk.toString());
+  if (current.logBytes < MAX_LOG_BYTES) {
+    current.log.push(text);
+    current.logBytes += text.length;
+  }
+  emit('log', text);
+}
+
+function runProcess(cmd, args, env, display = `${cmd} ${args.join(' ')}`) {
+  return new Promise((resolve) => {
+    appendLog(`$ ${display}\n`);
+    const child = spawn(cmd, args, { cwd: ROOT, env: { ...process.env, ...env, FORCE_COLOR: '0' } });
+    current.child = child;
+    child.stdout.on('data', appendLog);
+    child.stderr.on('data', appendLog);
+    child.on('error', (err) => {
+      appendLog(
+        `\n${err.code === 'ENOENT' ? `No se encontró "${cmd}". ¿Está instalado y en el PATH?` : err.message}\n`,
+      );
+      resolve(-1);
+    });
+    child.on('close', (code) => resolve(code ?? -1));
+  });
+}
+
+function rm(p) {
+  fs.rmSync(path.join(ROOT, p), { recursive: true, force: true });
+}
+
+async function startRun(input) {
+  const req = normalizeRequest(input);
+  const suite = findSuite(req.suite);
+  const id = newRunId();
+  const runDir = path.join(RUNS_DIR, id);
+  fs.mkdirSync(runDir, { recursive: true });
+
+  const run = {
+    id,
+    source: 'local',
+    ...req,
+    status: 'running',
+    startedAt: new Date().toISOString(),
+    links: {},
+  };
+  history.unshift(run);
+  saveHistory();
+  current = { run, child: null, log: [], logBytes: 0, clients: new Set(), cancelled: false };
+
+  // Corre en segundo plano; la respuesta HTTP vuelve de inmediato
+  (async () => {
+    let summary = null;
+    try {
+      if (suite.type === 'k6') {
+        const rel = path.relative(ROOT, path.join(runDir, 'k6')).split(path.sep).join('/');
+        fs.mkdirSync(path.join(runDir, 'k6'), { recursive: true });
+        const code = await runProcess('k6', k6Args(req, rel), {});
+        summary = summarizeK6(readJson(path.join(runDir, 'k6', `${req.k6Scenario}.json`)), req.k6Scenario);
+        if (fs.existsSync(path.join(runDir, 'k6', `${req.k6Scenario}.html`))) {
+          run.links.k6 = `runs/${id}/k6/${req.k6Scenario}.html`;
+        }
+        if (!summary) run.message = code === -1 ? 'k6 no se pudo ejecutar' : 'k6 terminó sin generar resumen';
+      } else {
+        // Resultados limpios para que el reporte sea solo de esta ejecución
+        rm('allure-results');
+        rm('reports/json');
+        rm('reports/html');
+        const code = await runProcess(
+          process.execPath,
+          [binOf('@playwright/test', 'playwright'), ...playwrightArgs(req)],
+          {
+            TEST_ENV: req.env,
+          },
+        );
+        summary = summarizePlaywright(readJson(path.join(ROOT, 'reports/json/results.json')));
+        if (!summary) run.message = `Playwright terminó con código ${code} sin generar resultados`;
+
+        if (fs.existsSync(path.join(ROOT, 'reports/html/index.html'))) {
+          fs.cpSync(path.join(ROOT, 'reports/html'), path.join(runDir, 'html'), { recursive: true });
+          run.links.html = `runs/${id}/html/index.html`;
+        }
+        if (!current.cancelled && fs.existsSync(path.join(ROOT, 'allure-results'))) {
+          appendLog('\nGenerando reporte Allure...\n');
+          const out = path.join(runDir, 'allure');
+          const allureCode = await runProcess(
+            process.execPath,
+            [binOf('allure', 'allure'), 'generate', 'allure-results', '-o', out, '--clean'],
+            {},
+            'npx allure generate allure-results',
+          );
+          if (allureCode === 0 && fs.existsSync(path.join(out, 'index.html'))) {
+            run.links.allure = `runs/${id}/allure/index.html`;
+          }
+        }
+      }
+    } catch (err) {
+      appendLog(`\nError del dashboard: ${err.message}\n`);
+      run.message = err.message;
+    }
+
+    Object.assign(run, summary || {});
+    run.status = current.cancelled ? 'cancelled' : summary ? summary.status : 'error';
+    run.finishedAt = new Date().toISOString();
+    run.durationMs ||= Date.parse(run.finishedAt) - Date.parse(run.startedAt);
+    fs.writeFileSync(path.join(runDir, 'log.txt'), current.log.join(''));
+    run.links.log = `runs/${id}/log.txt`;
+    saveHistory();
+    emit('end', run);
+    for (const res of current.clients) res.end();
+    current = null;
+  })();
+
+  return run;
+}
+
+// ---------------------------------------------------------------- HTTP
+
+function sse(res, event, data) {
+  res.write(`event: ${event}\ndata: ${JSON.stringify(data)}\n\n`);
+}
+
+function json(res, status, body) {
+  res.writeHead(status, { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(JSON.stringify(body));
+}
+
+function readBody(req) {
+  return new Promise((resolve, reject) => {
+    let data = '';
+    req.on('data', (c) => {
+      data += c;
+      if (data.length > 10_000) reject(new Error('Petición demasiado grande'));
+    });
+    req.on('end', () => {
+      try {
+        resolve(data ? JSON.parse(data) : {});
+      } catch {
+        reject(new Error('JSON no válido'));
+      }
+    });
+  });
+}
+
+/** Solo se aceptan peticiones dirigidas a este servidor local (evita DNS rebinding y CSRF). */
+function isTrusted(req) {
+  const allowedHosts = [`127.0.0.1:${PORT}`, `localhost:${PORT}`];
+  if (!allowedHosts.includes(req.headers.host)) return false;
+  if (req.method === 'GET') return true;
+  const origin = req.headers.origin;
+  if (origin && !allowedHosts.map((h) => `http://${h}`).includes(origin)) return false;
+  return (req.headers['content-type'] || '').startsWith('application/json');
+}
+
+function serveStatic(res, baseDir, relPath) {
+  const file = path.resolve(baseDir, `.${path.posix.normalize(`/${relPath}`)}`);
+  if (!file.startsWith(baseDir + path.sep) && file !== baseDir) return json(res, 403, { error: 'Prohibido' });
+  let target = file;
+  if (fs.existsSync(target) && fs.statSync(target).isDirectory()) target = path.join(target, 'index.html');
+  if (!fs.existsSync(target)) return json(res, 404, { error: 'No encontrado' });
+  res.writeHead(200, {
+    'Content-Type': MIME[path.extname(target).toLowerCase()] || 'application/octet-stream',
+    'Cache-Control': 'no-cache',
+  });
+  fs.createReadStream(target).pipe(res);
+}
+
+const server = http.createServer(async (req, res) => {
+  try {
+    if (!isTrusted(req)) return json(res, 403, { error: 'Origen no permitido' });
+    const url = new URL(req.url, `http://${req.headers.host}`);
+    const parts = url.pathname.split('/').filter(Boolean);
+
+    if (parts[0] === 'api') {
+      if (req.method === 'GET' && url.pathname === '/api/config') {
+        return json(res, 200, { mode: 'local', running: current?.run.id || null, k6: k6Available() });
+      }
+      if (req.method === 'GET' && url.pathname === '/api/runs') return json(res, 200, history);
+      if (req.method === 'POST' && url.pathname === '/api/runs') {
+        if (current)
+          return json(res, 409, { error: 'Ya hay una ejecución en curso', running: current.run.id });
+        try {
+          return json(res, 201, await startRun(await readBody(req)));
+        } catch (err) {
+          return json(res, 400, { error: err.message });
+        }
+      }
+      const [, , id, action] = parts;
+      if (parts[1] === 'runs' && id && action === 'stream' && req.method === 'GET') {
+        res.writeHead(200, {
+          'Content-Type': 'text/event-stream',
+          'Cache-Control': 'no-store',
+          Connection: 'keep-alive',
+        });
+        if (current && current.run.id === id) {
+          sse(res, 'log', current.log.join(''));
+          current.clients.add(res);
+          req.on('close', () => current?.clients.delete(res));
+        } else {
+          const logFile = path.join(RUNS_DIR, path.basename(id), 'log.txt');
+          if (fs.existsSync(logFile)) sse(res, 'log', fs.readFileSync(logFile, 'utf8'));
+          sse(res, 'end', history.find((r) => r.id === id) || null);
+          res.end();
+        }
+        return;
+      }
+      if (parts[1] === 'runs' && id && action === 'cancel' && req.method === 'POST') {
+        if (!current || current.run.id !== id)
+          return json(res, 404, { error: 'Esa ejecución no está en curso' });
+        current.cancelled = true;
+        current.child?.kill();
+        appendLog('\nEjecución cancelada desde el dashboard.\n');
+        return json(res, 202, { ok: true });
+      }
+      if (parts[1] === 'runs' && id && !action && req.method === 'DELETE') {
+        if (current?.run.id === id)
+          return json(res, 409, { error: 'No se puede borrar una ejecución en curso' });
+        history = history.filter((r) => r.id !== id);
+        saveHistory();
+        fs.rmSync(path.join(RUNS_DIR, path.basename(id)), { recursive: true, force: true });
+        return json(res, 200, { ok: true });
+      }
+      return json(res, 404, { error: 'Ruta no encontrada' });
+    }
+
+    if (req.method !== 'GET') return json(res, 405, { error: 'Método no permitido' });
+    if (parts[0] === 'runs') return serveStatic(res, RUNS_DIR, parts.slice(1).join('/'));
+    if (parts[0] === 'data') return json(res, 404, { error: 'No encontrado' });
+    return serveStatic(res, PUBLIC_DIR, parts.join('/'));
+  } catch (err) {
+    if (!res.headersSent) json(res, 500, { error: err.message });
+    else res.end();
+  }
+});
+
+server.listen(PORT, HOST, () => {
+  console.log(`Dashboard QA en http://localhost:${PORT}`);
+  console.log(`Historial y reportes en ${path.relative(ROOT, DATA_DIR) || '.'}${path.sep}`);
+});

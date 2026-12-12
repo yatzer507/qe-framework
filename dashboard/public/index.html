@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>QE Framework · Dashboard</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%230aac23'/%3E%3Cpath d='M4 8.5l2.5 2.5L12 5.5' stroke='white' stroke-width='2' fill='none'/%3E%3C/svg%3E"
+    />
+    <link rel="stylesheet" href="css/styles.css" />
+    <script type="module" src="js/app.js"></script>
+  </head>
+  <body>
+    <header class="topbar">
+      <div class="brand">
+        <h1>QE Framework</h1>
+        <span class="mode" id="mode-badge">Cargando…</span>
+      </div>
+      <div class="topbar-actions">
+        <button type="button" class="btn ghost hidden" id="key-btn">Escribir clave</button>
+        <button type="button" class="btn ghost" id="refresh-btn" title="Actualizar historial">
+          Actualizar
+        </button>
+      </div>
+    </header>
+
+    <main>
+      <section class="card" aria-labelledby="run-title">
+        <h2 id="run-title">Ejecutar pruebas</h2>
+        <form id="run-form" class="run-form" novalidate>
+          <label class="field">
+            <span>Suite</span>
+            <select name="suite" id="f-suite"></select>
+          </label>
+          <label class="field" data-show="browser">
+            <span>Navegador</span>
+            <select name="browser" id="f-browser"></select>
+          </label>
+          <label class="field">
+            <span>Entorno</span>
+            <select name="env" id="f-env"></select>
+          </label>
+          <label class="field" data-show="k6">
+            <span>Escenario k6</span>
+            <select name="k6Scenario" id="f-k6"></select>
+          </label>
+          <label class="field grow" data-show="k6">
+            <span>URL de la API <small>(obligatoria para escenarios pesados)</small></span>
+            <input
+              name="apiBaseUrl"
+              id="f-api"
+              type="url"
+              placeholder="https://mi-api.ejemplo.com"
+              autocomplete="off"
+            />
+          </label>
+          <label class="field grow" data-show="grep">
+            <span>Filtro <small>(opcional, título o etiqueta)</small></span>
+            <input name="grep" id="f-grep" type="text" placeholder="@checkout" autocomplete="off" />
+          </label>
+          <div class="field actions">
+            <button type="submit" class="btn primary" id="run-btn">Ejecutar pruebas</button>
+          </div>
+        </form>
+        <p class="hint" id="form-hint"></p>
+        <p class="notice hidden" id="form-msg" role="status"></p>
+
+        <div class="console hidden" id="console">
+          <div class="console-head">
+            <strong id="console-title">Ejecución en curso</strong>
+            <span class="console-actions">
+              <button type="button" class="btn small" id="cancel-btn">Cancelar</button>
+              <button type="button" class="btn small ghost" id="close-console-btn">Ocultar</button>
+            </span>
+          </div>
+          <pre id="console-log" tabindex="0" aria-label="Salida de la ejecución"></pre>
+        </div>
+      </section>
+
+      <section class="filters" aria-label="Filtros del historial">
+        <label class="field inline">
+          <span>Suite</span>
+          <select id="flt-suite">
+            <option value="">Todas</option>
+          </select>
+        </label>
+        <label class="field inline">
+          <span>Entorno</span>
+          <select id="flt-env">
+            <option value="">Todos</option>
+          </select>
+        </label>
+        <label class="field inline">
+          <span>Periodo</span>
+          <select id="flt-range">
+            <option value="7">Últimos 7 días</option>
+            <option value="30" selected>Últimos 30 días</option>
+            <option value="90">Últimos 90 días</option>
+            <option value="0">Todo</option>
+          </select>
+        </label>
+      </section>
+
+      <section class="kpis" id="kpis" aria-label="Indicadores"></section>
+
+      <section class="card" aria-labelledby="trend-title">
+        <div class="card-head">
+          <h2 id="trend-title">Resultados por ejecución</h2>
+          <div class="legend" id="legend"></div>
+        </div>
+        <div class="chart" id="chart"></div>
+        <div class="tooltip hidden" id="tooltip" role="tooltip"></div>
+      </section>
+
+      <section class="card" aria-labelledby="history-title">
+        <h2 id="history-title">Historial</h2>
+        <div class="table-wrap">
+          <table class="history">
+            <thead>
+              <tr>
+                <th scope="col">Estado</th>
+                <th scope="col">Ejecución</th>
+                <th scope="col">Fecha</th>
+                <th scope="col" class="num">Duración</th>
+                <th scope="col">Resultados</th>
+                <th scope="col">Reportes</th>
+              </tr>
+            </thead>
+            <tbody id="history-body"></tbody>
+          </table>
+        </div>
+        <p class="empty hidden" id="history-empty"></p>
+      </section>
+    </main>
+
+    <dialog id="key-dialog">
+      <form method="dialog" class="dialog-body">
+        <h2>Clave del dashboard</h2>
+        <p>
+          Este dashboard está protegido: para lanzar ejecuciones escribe la clave configurada en el Worker
+          (secret <code>DASHBOARD_PASSWORD</code>). Ver el historial no la necesita.
+        </p>
+        <p class="hint">
+          La clave se guarda solo en este navegador. El token de GitHub nunca sale del Worker.
+        </p>
+        <label class="field">
+          <span>Clave</span>
+          <input type="password" id="key-input" autocomplete="current-password" />
+        </label>
+        <div class="dialog-actions">
+          <button type="button" class="btn ghost" id="key-clear">Borrar clave</button>
+          <button type="button" class="btn ghost" id="key-cancel">Cancelar</button>
+          <button type="submit" class="btn primary" id="key-save">Guardar clave</button>
+        </div>
+      </form>
+    </dialog>
+  </body>
+</html>

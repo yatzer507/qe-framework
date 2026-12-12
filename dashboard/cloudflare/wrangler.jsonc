@@ -1,0 +1,22 @@
+// Worker del dashboard en Cloudflare. Se despliega con .github/workflows/deploy-dashboard.yml
+// (o a mano: npx wrangler deploy --config dashboard/cloudflare/wrangler.jsonc).
+{
+  "name": "qe-dashboard",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "../public",
+    "binding": "ASSETS",
+    "run_worker_first": ["/api/*", "/data/*", "/runs/*"],
+  },
+  "vars": {
+    // Repositorio cuyo workflow se lanza y del que se leen los resultados
+    "GITHUB_REPO": "yatzer507/qe-framework",
+    "WORKFLOW": "dashboard.yml",
+    "WORKFLOW_REF": "main",
+    // Rama donde el workflow Dashboard publica historial y reportes
+    "DATA_BRANCH": "dashboard-data",
+  },
+  "observability": { "enabled": true },
+  // Secrets (no van aquí): GITHUB_TOKEN y DASHBOARD_PASSWORD. Ver dashboard/README.md
+}

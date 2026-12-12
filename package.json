@@ -28,6 +28,7 @@
     "report:html": "playwright show-report reports/html",
     "report:allure": "allure generate allure-results -o reports/allure --clean",
     "report:allure:open": "allure open reports/allure",
+    "dashboard": "node dashboard/server.js",
     "typecheck": "tsc --noEmit",
     "lint": "eslint .",
     "lint:fix": "eslint . --fix",

@@ -52,7 +52,8 @@ qe-framework/
 │   ├── scenarios/               # smoke, load, stress, spike, soak, breakpoint
 │   ├── lib/ data/               # validaciones, métricas, reportes y datos
 │   └── results/                 # reportes generados (no se versionan)
-├── .github/workflows/           # CI, nightly y BrowserStack
+├── dashboard/                   # página web para lanzar suites y ver el historial
+├── .github/workflows/           # CI, nightly, BrowserStack y Dashboard
 ├── playwright.config.ts
 ├── playwright.browserstack.config.ts
 └── browserstack.yml
@@ -73,6 +74,16 @@ qe-framework/
 | `npm run test:smoke` / `test:regression`         | Por tag: `@smoke` o `@regression`       |
 | `npm run test:headed` / `test:debug` / `test:ui` | Navegador visible, depurador o modo UI  |
 | `npm run test:browserstack`                      | En BrowserStack (requiere credenciales) |
+
+## Dashboard web
+
+`npm run dashboard` abre una página en http://localhost:4173 para lanzar cualquier suite con un clic
+(suite, navegador, entorno y filtro), ver la salida en vivo y consultar el historial: tendencia de
+pasadas/fallidas/inestables, fallos con su error y enlaces a los reportes de Playwright, Allure y k6.
+
+La misma página se despliega en Cloudflare Workers y desde ahí lanza las ejecuciones en GitHub Actions
+(el token de GitHub vive solo en el Worker).
+Detalles y configuración en [dashboard/README.md](dashboard/README.md).
 
 ## Entornos
 
@@ -123,11 +134,13 @@ Cada ejecución deja en `k6/results/` un reporte HTML, el JSON completo y un JUn
 
 ## CI (GitHub Actions)
 
-| Workflow                              | Cuándo                              | Qué hace                                                                                                         |
-| ------------------------------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| **CI** (`ci.yml`)                     | Cada PR y push a `main`             | Lint, tipos y formato; API; E2E por navegador; mobile; accesibilidad; visual; k6 smoke; reporte Allure unificado |
-| **Nightly** (`nightly.yml`)           | Lunes a viernes 06:00 UTC, o manual | Regresión completa en todos los proyectos; k6 con el escenario que elijas                                        |
-| **BrowserStack** (`browserstack.yml`) | Manual                              | Dispositivos reales; se salta con un aviso si faltan los secrets                                                 |
+| Workflow                                      | Cuándo                                      | Qué hace                                                                                                         |
+| --------------------------------------------- | ------------------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| **CI** (`ci.yml`)                             | Cada PR y push a `main`                     | Lint, tipos y formato; API; E2E por navegador; mobile; accesibilidad; visual; k6 smoke; reporte Allure unificado |
+| **Nightly** (`nightly.yml`)                   | Lunes a viernes 06:00 UTC, o manual         | Regresión completa en todos los proyectos; k6 con el escenario que elijas                                        |
+| **BrowserStack** (`browserstack.yml`)         | Manual                                      | Dispositivos reales; se salta con un aviso si faltan los secrets                                                 |
+| **Dashboard** (`dashboard.yml`)               | Manual o desde el dashboard web             | Corre la suite elegida y publica resultados y reportes en la rama `dashboard-data`                               |
+| **Deploy dashboard** (`deploy-dashboard.yml`) | Cambios en `dashboard/` en `main`, o manual | Despliega el dashboard en Cloudflare Workers                                                                     |
 
 Los reportes quedan como artefactos de cada ejecución: `allure-report`, `playwright-report-*` y `k6-*`.
 
@@ -140,6 +153,7 @@ Secrets opcionales del repo (Settings > Secrets and variables > Actions): `USER_
 | HTML de Playwright | `reports/html`                      | `npm run report:html`                                        |
 | Allure             | `allure-results` → `reports/allure` | `npm run report:allure` y luego `npm run report:allure:open` |
 | JUnit              | `reports/junit/results.xml`         | lo leen las herramientas de CI                               |
+| JSON               | `reports/json/results.json`         | lo usa el dashboard web para el historial                    |
 | k6                 | `k6/results/<escenario>.html`       | abrir en el navegador                                        |
 
 Allure usa la CLI de Allure 3 (paquete `allure` de npm), así que no necesita Java.

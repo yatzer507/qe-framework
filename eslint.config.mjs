@@ -6,7 +6,16 @@ import globals from 'globals';
 
 export default tseslint.config(
   {
-    ignores: ['node_modules', 'reports', 'allure-results', 'test-results', 'playwright-report', 'k6/results'],
+    ignores: [
+      'node_modules',
+      'dashboard-data',
+      'site',
+      'reports',
+      'allure-results',
+      'test-results',
+      'playwright-report',
+      'k6/results',
+    ],
   },
   js.configs.recommended,
   ...tseslint.configs.recommended,
@@ -24,6 +33,10 @@ export default tseslint.config(
       'playwright/no-skipped-test': ['warn', { allowConditional: true }],
       'playwright/expect-expect': ['warn', { assertFunctionPatterns: ['^expect', '\\.expect[A-Z]\\w*$'] }],
     },
+  },
+  {
+    files: ['dashboard/public/**/*.js'],
+    languageOptions: { globals: { ...globals.browser } },
   },
   {
     files: ['k6/**/*.js'],
