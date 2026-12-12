@@ -1,0 +1,24 @@
+name: Subir resultados de Playwright
+description: Sube allure-results, el reporte HTML y las evidencias de fallos de un job.
+inputs:
+  name:
+    description: Sufijo único para los artefactos del job
+    required: true
+runs:
+  using: composite
+  steps:
+    - uses: actions/upload-artifact@v4
+      with:
+        name: allure-results-${{ inputs.name }}
+        path: allure-results/
+        retention-days: 14
+        if-no-files-found: ignore
+    - uses: actions/upload-artifact@v4
+      with:
+        name: playwright-report-${{ inputs.name }}
+        path: |
+          reports/html/
+          reports/junit/
+          test-results/
+        retention-days: 14
+        if-no-files-found: ignore

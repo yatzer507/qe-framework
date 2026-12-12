@@ -1,4 +1,9 @@
 {
   "invalid": { "username": "usuario_inexistente", "password": "clave_incorrecta" },
-  "empty": { "username": "", "password": "" }
+  "empty": { "username": "", "password": "" },
+  "problem": "problem_user",
+  "performanceGlitch": "performance_glitch_user",
+  "error": "error_user",
+  "visual": "visual_user",
+  "api": { "username": "emilys", "password": "emilyspass" }
 }

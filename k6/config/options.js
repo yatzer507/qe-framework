@@ -1,51 +1,67 @@
 /**
- * Perfiles de carga reutilizables para k6. Los scripts del paso 3 importan desde aquí.
- * Uso: import { profiles, defaultThresholds } from '../config/options.js';
+ * Perfiles de carga. Cada escenario importa el suyo; se pueden escalar con -e VUS_FACTOR=2.
  */
-export const defaultThresholds = {
-  http_req_failed: ['rate<0.01'], // menos de 1% de errores
-  http_req_duration: ['p(95)<800'], // 95% de las peticiones bajo 800 ms
-};
+const factor = Number(__ENV.VUS_FACTOR || 1);
+const vus = (n) => Math.max(1, Math.round(n * factor));
 
 export const profiles = {
+  // Verifica que el script y el sistema funcionan con carga mínima
   smoke: { vus: 1, duration: '30s' },
+
+  // Carga normal esperada: rampa, meseta y bajada
   load: {
     stages: [
-      { duration: '2m', target: 20 },
-      { duration: '5m', target: 20 },
+      { duration: '2m', target: vus(20) },
+      { duration: '5m', target: vus(20) },
       { duration: '1m', target: 0 },
     ],
   },
+
+  // Por encima de lo normal, en escalones, para ver cómo se degrada
   stress: {
     stages: [
-      { duration: '2m', target: 50 },
-      { duration: '3m', target: 100 },
-      { duration: '3m', target: 200 },
+      { duration: '2m', target: vus(50) },
+      { duration: '3m', target: vus(50) },
+      { duration: '2m', target: vus(100) },
+      { duration: '3m', target: vus(100) },
+      { duration: '2m', target: vus(200) },
+      { duration: '3m', target: vus(200) },
       { duration: '2m', target: 0 },
     ],
   },
+
+  // Subida brusca y corta, y recuperación
   spike: {
     stages: [
-      { duration: '30s', target: 10 },
-      { duration: '10s', target: 300 },
-      { duration: '1m', target: 300 },
-      { duration: '10s', target: 10 },
-      { duration: '30s', target: 0 },
+      { duration: '1m', target: vus(10) },
+      { duration: '10s', target: vus(300) },
+      { duration: '1m', target: vus(300) },
+      { duration: '10s', target: vus(10) },
+      { duration: '2m', target: vus(10) },
+      { duration: '10s', target: 0 },
     ],
   },
+
+  // Carga moderada sostenida por horas para detectar fugas de memoria o degradación
   soak: {
     stages: [
-      { duration: '5m', target: 30 },
-      { duration: '2h', target: 30 },
+      { duration: '5m', target: vus(30) },
+      { duration: __ENV.SOAK_DURATION || '2h', target: vus(30) },
       { duration: '5m', target: 0 },
     ],
   },
-};
 
-/** Elige el perfil con la variable PROFILE (por defecto smoke). */
-export function pickProfile() {
-  const name = __ENV.PROFILE || 'smoke';
-  const profile = profiles[name];
-  if (!profile) throw new Error(`PROFILE="${name}" no existe. Usa: ${Object.keys(profiles).join(', ')}`);
-  return profile;
-}
+  // Tasa de llegada creciente hasta que el sistema falla (modelo abierto)
+  breakpoint: {
+    scenarios: {
+      breakpoint: {
+        executor: 'ramping-arrival-rate',
+        startRate: 10,
+        timeUnit: '1s',
+        preAllocatedVUs: 50,
+        maxVUs: vus(1000),
+        stages: [{ duration: __ENV.BREAKPOINT_DURATION || '20m', target: vus(1000) }],
+      },
+    },
+  },
+};

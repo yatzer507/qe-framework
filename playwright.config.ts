@@ -4,18 +4,25 @@ import { env } from './config/environments';
 /**
  * Configuración principal de Playwright.
  * Proyectos:
- *  - chromium / firefox / webkit: UI y E2E en escritorio (tests/e2e, tests/visual, tests/a11y)
- *  - mobile-chrome / mobile-safari: emulación de dispositivos (tests/mobile + tests marcados con @mobile)
+ *  - chromium / firefox / webkit: UI y E2E en escritorio (tests/e2e)
+ *  - mobile-chrome / mobile-safari: emulación de dispositivos (tests/mobile + tests de e2e marcados con @mobile)
+ *  - visual: regresión visual en Chromium (tests/visual)
+ *  - a11y: accesibilidad con axe en Chromium (tests/a11y)
  *  - api: pruebas de API sin navegador (tests/api)
  * BrowserStack usa su propio archivo: playwright.browserstack.config.ts
  */
-const UI_TESTS = /tests[\\/](e2e|visual|a11y)[\\/].*\.spec\.(ts|js)$/;
+const E2E_TESTS = /tests[\\/]e2e[\\/].*\.spec\.(ts|js)$/;
 const MOBILE_TESTS = /tests[\\/](mobile|e2e)[\\/].*\.spec\.(ts|js)$/;
 
 export default defineConfig({
   testDir: './tests',
   timeout: env.timeouts.test,
-  expect: { timeout: env.timeouts.expect },
+  expect: {
+    timeout: env.timeouts.expect,
+    toHaveScreenshot: { maxDiffPixelRatio: 0.01, animations: 'disabled', caret: 'hide' },
+  },
+  // Las líneas base visuales se guardan por proyecto y sistema operativo
+  snapshotPathTemplate: '{testDir}/visual/__screenshots__/{platform}/{projectName}/{arg}{ext}',
   fullyParallel: true,
   forbidOnly: env.isCI,
   retries: env.isCI ? 2 : 0,
@@ -49,13 +56,25 @@ export default defineConfig({
 
   projects: [
     // ---------- Escritorio ----------
-    { name: 'chromium', testMatch: UI_TESTS, use: { ...devices['Desktop Chrome'] } },
-    { name: 'firefox', testMatch: UI_TESTS, use: { ...devices['Desktop Firefox'] } },
-    { name: 'webkit', testMatch: UI_TESTS, use: { ...devices['Desktop Safari'] } },
+    { name: 'chromium', testMatch: E2E_TESTS, use: { ...devices['Desktop Chrome'] } },
+    { name: 'firefox', testMatch: E2E_TESTS, use: { ...devices['Desktop Firefox'] } },
+    { name: 'webkit', testMatch: E2E_TESTS, use: { ...devices['Desktop Safari'] } },
 
     // ---------- Mobile (emulación) ----------
     { name: 'mobile-chrome', testMatch: MOBILE_TESTS, grep: /@mobile/, use: { ...devices['Pixel 7'] } },
     { name: 'mobile-safari', testMatch: MOBILE_TESTS, grep: /@mobile/, use: { ...devices['iPhone 15'] } },
+
+    // ---------- Visual y accesibilidad (un solo navegador para resultados estables) ----------
+    {
+      name: 'visual',
+      testMatch: /tests[\\/]visual[\\/].*\.spec\.(ts|js)$/,
+      use: { ...devices['Desktop Chrome'], viewport: { width: 1280, height: 800 } },
+    },
+    {
+      name: 'a11y',
+      testMatch: /tests[\\/]a11y[\\/].*\.spec\.(ts|js)$/,
+      use: { ...devices['Desktop Chrome'] },
+    },
 
     // ---------- API ----------
     {

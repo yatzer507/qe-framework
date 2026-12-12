@@ -1,14 +1,23 @@
 # qe-framework
 
-Framework de QA para pruebas funcionales con **Playwright** (TypeScript y JavaScript) y de rendimiento con **k6**.
+Framework de QA para pruebas **funcionales** con Playwright (TypeScript y JavaScript) y de **rendimiento** con k6, con CI en GitHub Actions y reportes HTML y Allure.
 
-> Estado: **paso 1 de 4, base del framework.** Incluye la estructura, la configuración y pruebas de humo de ejemplo.
-> Las suites completas (UI/E2E, API, visual, accesibilidad, mobile), los escenarios de k6 y el CI llegan en los pasos 2 a 4.
+| Tipo de prueba                                                          | Herramienta                     | Dónde                      | Comando                     |
+| ----------------------------------------------------------------------- | ------------------------------- | -------------------------- | --------------------------- |
+| UI / E2E (Chromium, Firefox, WebKit)                                    | Playwright                      | `tests/e2e`                | `npm run test:e2e`          |
+| API y contratos                                                         | Playwright + Zod                | `tests/api`                | `npm run test:api`          |
+| Regresión visual                                                        | Playwright (`toHaveScreenshot`) | `tests/visual`             | `npm run test:visual`       |
+| Accesibilidad (WCAG 2.1 AA)                                             | axe-core                        | `tests/a11y`               | `npm run test:a11y`         |
+| Mobile (emulación)                                                      | Playwright (Pixel 7, iPhone 15) | `tests/mobile` + `@mobile` | `npm run test:mobile`       |
+| Mobile y navegadores reales                                             | BrowserStack (solo configurado) | `browserstack.yml`         | `npm run test:browserstack` |
+| Rendimiento: smoke, carga, estrés, picos, resistencia, punto de quiebre | k6                              | `k6/`                      | `npm run k6:<escenario>`    |
+
+Guía para agregar pruebas nuevas: [docs/GUIA.md](docs/GUIA.md).
 
 ## Requisitos
 
 - Node.js 20 o superior (recomendado 22, ver `.nvmrc`)
-- [k6](https://grafana.com/docs/k6/latest/set-up/install-k6/) para las pruebas de rendimiento
+- [k6](https://grafana.com/docs/k6/latest/set-up/install-k6/) para rendimiento (no es un paquete de npm)
 
 ## Instalación
 
@@ -26,36 +35,44 @@ qe-framework/
 │   ├── environments.ts          # carga y valida la config según TEST_ENV
 │   └── env/{dev,qa,staging}.env # valores por entorno (sin secretos)
 ├── src/
-│   ├── pages/                   # Page Objects (BasePage + páginas)
-│   ├── fixtures/test.ts         # fixtures: inyecta Page Objects, sesión iniciada y cliente de API
-│   ├── api/ApiClient.ts         # cliente base para pruebas de API
+│   ├── pages/                   # Page Objects (BasePage, páginas y components/)
+│   ├── fixtures/test.ts         # fixtures: Page Objects, sesión iniciada y clientes de API
+│   ├── api/                     # ApiClient, servicios por dominio y schemas (contratos)
 │   ├── data/                    # datos estáticos (JSON) y factories dinámicas (Faker)
-│   └── utils/allure.ts          # helpers para enriquecer el reporte de Allure
+│   └── utils/                   # helpers de Allure y accesibilidad
 ├── tests/
 │   ├── e2e/                     # UI y flujos de punta a punta (.spec.ts o .spec.js)
-│   ├── api/                     # pruebas de API
-│   ├── mobile/                  # pruebas exclusivas de mobile
-│   ├── visual/                  # regresión visual (paso 2)
-│   └── a11y/                    # accesibilidad con axe (paso 2)
-├── k6/                          # rendimiento: config, lib, scenarios, results
-├── playwright.config.ts         # configuración principal y proyectos
+│   ├── api/                     # API y contratos
+│   ├── visual/                  # regresión visual (+ __screenshots__ con las líneas base)
+│   ├── a11y/                    # accesibilidad
+│   └── mobile/                  # comportamiento específico de mobile
+├── k6/
+│   ├── config/                  # entornos, perfiles de carga y umbrales (SLO)
+│   ├── flows/                   # flujos de usuario reutilizables
+│   ├── scenarios/               # smoke, load, stress, spike, soak, breakpoint
+│   ├── lib/ data/               # validaciones, métricas, reportes y datos
+│   └── results/                 # reportes generados (no se versionan)
+├── .github/workflows/           # CI, nightly y BrowserStack
+├── playwright.config.ts
 ├── playwright.browserstack.config.ts
-└── browserstack.yml             # dispositivos y navegadores de BrowserStack
+└── browserstack.yml
 ```
 
 ## Ejecutar pruebas
 
-| Comando                                          | Qué hace                                   |
-| ------------------------------------------------ | ------------------------------------------ |
-| `npm test`                                       | Todo, en el entorno por defecto (`qa`)     |
-| `npm run test:dev` / `test:qa` / `test:staging`  | Todo, en un entorno concreto               |
-| `npm run test:e2e`                               | UI en Chromium, Firefox y WebKit           |
-| `npm run test:chromium`                          | UI solo en Chromium (lo más rápido)        |
-| `npm run test:api`                               | Solo API                                   |
-| `npm run test:mobile`                            | Emulación mobile (Pixel 7 y iPhone 15)     |
-| `npm run test:smoke`                             | Solo las marcadas con `@smoke`             |
-| `npm run test:headed` / `test:debug` / `test:ui` | Con navegador visible, depurador o modo UI |
-| `npm run test:browserstack`                      | En BrowserStack (requiere credenciales)    |
+| Comando                                          | Qué hace                                |
+| ------------------------------------------------ | --------------------------------------- |
+| `npm test`                                       | Todo, en el entorno por defecto (`qa`)  |
+| `npm run test:dev` / `test:qa` / `test:staging`  | Todo, en un entorno concreto            |
+| `npm run test:e2e`                               | UI en Chromium, Firefox y WebKit        |
+| `npm run test:chromium`                          | UI solo en Chromium (lo más rápido)     |
+| `npm run test:api`                               | API y contratos                         |
+| `npm run test:mobile`                            | Emulación mobile                        |
+| `npm run test:visual`                            | Regresión visual                        |
+| `npm run test:a11y`                              | Accesibilidad                           |
+| `npm run test:smoke` / `test:regression`         | Por tag: `@smoke` o `@regression`       |
+| `npm run test:headed` / `test:debug` / `test:ui` | Navegador visible, depurador o modo UI  |
+| `npm run test:browserstack`                      | En BrowserStack (requiere credenciales) |
 
 ## Entornos
 
@@ -63,32 +80,58 @@ Se elige con `TEST_ENV` (`dev`, `qa` o `staging`; por defecto `qa`). Cada entorn
 Prioridad: variables del sistema o del CI > `.env` local > `config/env/<entorno>.env`.
 Los secretos nunca van en `config/env/`: van en `.env` (no se versiona) o en los secrets del CI.
 
-## Escribir una prueba
+## Regresión visual
 
-Importa `test` y `expect` desde los fixtures, no desde `@playwright/test`:
+Las líneas base están en `tests/visual/__screenshots__/<sistema>/<proyecto>/`. Se generan en Linux en el CI para que sean estables:
+si un PR agrega una prueba visual nueva, el job **Regresión visual** crea la imagen y la sube a la rama del PR.
 
-```ts
-import { test, expect } from '../../src/fixtures/test';
+- Si un cambio de diseño es intencional, actualiza las líneas base con `npm run test:visual:update` (en Linux o con la imagen Docker de Playwright) y súbelas.
+- Al fallar, el reporte HTML muestra la imagen esperada, la actual y la diferencia.
 
-test('agrega un producto @smoke', async ({ loggedInPage }) => {
-  await loggedInPage.addToCart('Sauce Labs Backpack');
-  await loggedInPage.expectCartCount(1);
-});
-```
+## Accesibilidad
 
-En JavaScript funciona igual con `require` (ver `tests/e2e/cart.spec.js`).
-
-**Convenciones**
-
-- Selectores y acciones viven en los Page Objects; las pruebas solo describen el flujo.
-- Localizadores por `data-test` (`getByTestId`) o por rol (`getByRole`). Evita CSS y XPath frágiles.
-- Tags en el título: `@smoke` para lo crítico y rápido, `@mobile` para que también corra en los proyectos mobile.
-- Datos estables en `src/data/*.json`; datos únicos con las factories (`buildCustomer()`). Para reproducir un fallo con los mismos datos: `FAKER_SEED=123`.
+Las pruebas usan axe-core con las reglas WCAG 2.1 A y AA. Fallan con violaciones de impacto `critical` o `serious`.
+Si la app tiene un problema conocido que aún no se corrige, agrégalo a `KNOWN_ISSUES` en `tests/a11y/accessibility.spec.ts` con un comentario del motivo.
+El resultado completo de axe queda adjunto en cada prueba del reporte.
 
 ## Mobile
 
 - **Emulación** (listo): proyectos `mobile-chrome` (Pixel 7) y `mobile-safari` (iPhone 15). Corren `tests/mobile` y las pruebas de `tests/e2e` marcadas con `@mobile`.
-- **BrowserStack** (solo configurado): dispositivos y navegadores en `browserstack.yml`. Para activarlo, define `BROWSERSTACK_USERNAME` y `BROWSERSTACK_ACCESS_KEY` en `.env` o en el CI y ejecuta `npm run test:browserstack`.
+- **BrowserStack** (solo configurado): dispositivos y navegadores en `browserstack.yml`. Para activarlo, define `BROWSERSTACK_USERNAME` y `BROWSERSTACK_ACCESS_KEY` en `.env` (local) o como secrets del repo (CI) y ejecuta `npm run test:browserstack` o el workflow **BrowserStack**.
+
+## Rendimiento (k6)
+
+```bash
+npm run k6:smoke                                                # 1 usuario, 30 s
+k6 run -e API_BASE_URL=https://tu-api k6/scenarios/load.js       # carga normal
+k6 run -e API_BASE_URL=https://tu-api -e VUS_FACTOR=2 k6/scenarios/stress.js
+```
+
+| Escenario    | Qué busca                                                        | Umbrales         |
+| ------------ | ---------------------------------------------------------------- | ---------------- |
+| `smoke`      | Que el script y el sistema funcionen                             | estrictos        |
+| `load`       | Comportamiento con la carga normal esperada                      | estrictos        |
+| `stress`     | Cómo se degrada por encima de lo normal                          | relajados        |
+| `spike`      | Impacto y recuperación ante un pico brusco                       | relajados        |
+| `soak`       | Fugas o degradación sostenida (`SOAK_DURATION`, 2 h por defecto) | estrictos        |
+| `breakpoint` | Capacidad máxima: se corta solo al degradarse                    | corte automático |
+
+Los umbrales (SLO) están en `k6/config/thresholds.js`: si se incumplen, k6 termina con error y el pipeline falla.
+Cada ejecución deja en `k6/results/` un reporte HTML, el JSON completo y un JUnit con un caso por umbral.
+
+> Los escenarios pesados se niegan a correr contra la API pública de demostración para no saturar un servicio ajeno. Apúntalos a tu propio sistema con `API_BASE_URL`.
+
+## CI (GitHub Actions)
+
+| Workflow                              | Cuándo                              | Qué hace                                                                                                         |
+| ------------------------------------- | ----------------------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| **CI** (`ci.yml`)                     | Cada PR y push a `main`             | Lint, tipos y formato; API; E2E por navegador; mobile; accesibilidad; visual; k6 smoke; reporte Allure unificado |
+| **Nightly** (`nightly.yml`)           | Lunes a viernes 06:00 UTC, o manual | Regresión completa en todos los proyectos; k6 con el escenario que elijas                                        |
+| **BrowserStack** (`browserstack.yml`) | Manual                              | Dispositivos reales; se salta con un aviso si faltan los secrets                                                 |
+
+Los reportes quedan como artefactos de cada ejecución: `allure-report`, `playwright-report-*` y `k6-*`.
+
+Secrets opcionales del repo (Settings > Secrets and variables > Actions): `USER_PASSWORD`, `BROWSERSTACK_USERNAME`, `BROWSERSTACK_ACCESS_KEY`.
 
 ## Reportes
 
@@ -96,7 +139,8 @@ En JavaScript funciona igual con `require` (ver `tests/e2e/cart.spec.js`).
 | ------------------ | ----------------------------------- | ------------------------------------------------------------ |
 | HTML de Playwright | `reports/html`                      | `npm run report:html`                                        |
 | Allure             | `allure-results` → `reports/allure` | `npm run report:allure` y luego `npm run report:allure:open` |
-| JUnit (para CI)    | `reports/junit/results.xml`         | lo leen las herramientas de CI                               |
+| JUnit              | `reports/junit/results.xml`         | lo leen las herramientas de CI                               |
+| k6                 | `k6/results/<escenario>.html`       | abrir en el navegador                                        |
 
 Allure usa la CLI de Allure 3 (paquete `allure` de npm), así que no necesita Java.
 En los fallos se guardan trace, captura y video (`npx playwright show-trace <archivo>`).
@@ -109,11 +153,7 @@ npm run lint        # ESLint (incluye reglas de Playwright)
 npm run format      # Prettier
 ```
 
-## Rendimiento
-
-Ver [`k6/README.md`](k6/README.md).
-
 ## App de demostración
 
-Las pruebas de ejemplo usan apps públicas: [Sauce Demo](https://www.saucedemo.com) para UI y [DummyJSON](https://dummyjson.com) para API.
-Para apuntar a tu aplicación, cambia `BASE_URL` y `API_BASE_URL` en `config/env/` y crea tus Page Objects en `src/pages/`.
+Las pruebas de ejemplo usan apps públicas: [Sauce Demo](https://www.saucedemo.com) para UI y [DummyJSON](https://dummyjson.com) para API y k6.
+Para apuntar a tu aplicación, cambia `BASE_URL` y `API_BASE_URL` en `config/env/` y `k6/config/env.js`, y sigue la [guía](docs/GUIA.md).
