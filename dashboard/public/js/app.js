@@ -10,6 +10,7 @@ import {
 import { detectBackend, createLocalSource } from './source-local.js';
 import { createCloudflareSource, getKey, setKey } from './source-cloudflare.js';
 import { renderChart, renderLegend, escapeHtml, SERIES } from './chart.js';
+import { initQa, refreshQa } from './qa.js';
 
 const $ = (id) => document.getElementById(id);
 const POLL_MS = 15_000;
@@ -55,6 +56,7 @@ async function init() {
   bindEvents();
   if (source.needsKey) updateKeyButton();
 
+  bindTabs();
   await refresh();
   if (source.running) followRun(source.running);
   window.addEventListener('resize', debounce(renderChartArea, 150));
@@ -130,6 +132,35 @@ function bindEvents() {
       $('key-input').value = '';
       updateKeyButton();
     });
+}
+
+// ---------------------------------------------------------------- pestañas
+
+let qaReady = false;
+
+function bindTabs() {
+  const select = async (name) => {
+    for (const tab of ['framework', 'qa']) {
+      $(`tab-${tab}`).setAttribute('aria-selected', String(tab === name));
+      $(`view-${tab}`).classList.toggle('hidden', tab !== name);
+    }
+    if (name === 'qa' && !qaReady) {
+      qaReady = true;
+      await initQa({ getKey, openKeyDialog, needsKey: () => !!source.needsKey });
+    }
+    if (location.hash !== `#${name}`) history.replaceState(null, '', `#${name}`);
+  };
+  $('tab-framework').addEventListener('click', () => select('framework'));
+  $('tab-qa').addEventListener('click', () => select('qa'));
+  $('refresh-btn').addEventListener('click', () => qaReady && refreshQa());
+  // Flechas izquierda/derecha entre pestañas (patrón de tabs accesible)
+  document.querySelector('.tabs').addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    const next = document.activeElement.id === 'tab-qa' ? 'framework' : 'qa';
+    $(`tab-${next}`).focus();
+    select(next);
+  });
+  if (location.hash === '#qa') select('qa');
 }
 
 // ---------------------------------------------------------------- acciones

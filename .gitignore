@@ -16,3 +16,5 @@ local.log
 .DS_Store
 # Dashboard local (historial y reportes de cada ejecución)
 dashboard-data/
+# Estado local de wrangler (wrangler dev)
+.wrangler/

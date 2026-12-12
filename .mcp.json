@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "k6": {
+      "command": "k6",
+      "args": ["x", "mcp"]
+    }
+  }
+}

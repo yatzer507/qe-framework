@@ -56,7 +56,9 @@ navegador ──► Worker (Cloudflare) ──► API de GitHub: lanza el workfl
 1. **Token de API de Cloudflare**: dash.cloudflare.com → My Profile → API Tokens → Create Token →
    plantilla _Edit Cloudflare Workers_. Copia también tu **Account ID** (panel de Workers & Pages, columna derecha).
 2. **Token de GitHub para el Worker**: github.com/settings/personal-access-tokens/new → _fine-grained_,
-   solo el repositorio `qe-framework`, permisos **Actions: Read and write** y **Contents: Read-only**.
+   repositorios `qe-framework` y `qalidai-tests`, permisos **Actions: Read and write** y **Contents: Read-only**.
+   (Si el token ya existe, edítalo y agrega `qalidai-tests`: sin eso la pestaña _Historias de Jira_ muestra los datos
+   pero no puede lanzar ejecuciones ni generar pruebas.)
 3. **Secrets del repo** (Settings → Secrets and variables → Actions):
 
    | Secret                   | Valor                                      |
@@ -93,3 +95,13 @@ dashboard/
 
 Para agregar una suite nueva basta con sumarla a `SUITES` en `public/js/catalog.js` (y a las
 opciones de `suite` en `dashboard.yml` si se quiere lanzar desde GitHub).
+
+## Pestaña "Historias de Jira"
+
+Lee `qa/coverage.json`, `qa/results.json` y `qa/history.json` de la rama `dashboard-data` del repo de pruebas
+(`TESTS_REPO` en `wrangler.jsonc`, hoy `yatzer507/qalidai-tests`). Muestra cobertura por criterio de aceptación, mapa de riesgo
+(impacto x probabilidad), riesgo mitigado por la última ejecución, escenarios manuales vs automatizados, hallazgos de cobertura
+y el historial con pruebas inestables. Desde ahí se lanza el CI de ese repo (`ci.yml`) por ambiente, tipo de prueba, historia o tag,
+y la generación de pruebas con IA (`generate-from-jira.yml`).
+
+En modo local (`npm run dashboard`) la pestaña lee `../qalidai-tests/reports/coverage` (o `QA_REPO_DIR`) y no lanza ejecuciones.

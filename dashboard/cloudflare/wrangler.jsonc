@@ -7,7 +7,7 @@
   "assets": {
     "directory": "../public",
     "binding": "ASSETS",
-    "run_worker_first": ["/api/*", "/data/*", "/runs/*"],
+    "run_worker_first": ["/api/*", "/data/*", "/runs/*", "/qa/*"],
   },
   "vars": {
     // Repositorio cuyo workflow se lanza y del que se leen los resultados
@@ -16,6 +16,10 @@
     "WORKFLOW_REF": "main",
     // Rama donde el workflow Dashboard publica historial y reportes
     "DATA_BRANCH": "dashboard-data",
+    // Repo de pruebas generado desde Jira (vista "Historias de Jira"); publica en su propia rama dashboard-data
+    "TESTS_REPO": "yatzer507/qalidai-tests",
+    "TESTS_WORKFLOW": "ci.yml",
+    "TESTS_GENERATE_WORKFLOW": "generate-from-jira.yml",
   },
   "observability": { "enabled": true },
   // Secrets (no van aquí): GITHUB_TOKEN y DASHBOARD_PASSWORD. Ver dashboard/README.md
