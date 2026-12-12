@@ -7,8 +7,8 @@ import {
   describeRun,
   normalizeRequest,
 } from './catalog.js';
-import { detectLocal, createLocalSource } from './source-local.js';
-import { createGithubSource, getToken, setToken } from './source-github.js';
+import { detectBackend, createLocalSource } from './source-local.js';
+import { createCloudflareSource, getKey, setKey } from './source-cloudflare.js';
 import { renderChart, renderLegend, escapeHtml, SERIES } from './chart.js';
 
 const $ = (id) => document.getElementById(id);
@@ -33,8 +33,16 @@ let pollTimer = null;
 // ---------------------------------------------------------------- arranque
 
 async function init() {
-  const local = await detectLocal();
-  source = local ? await createLocalSource(local) : await createGithubSource();
+  const backend = await detectBackend();
+  if (!backend) {
+    $('mode-badge').textContent = 'Sin servidor';
+    showMessage(
+      'Esta página necesita su servidor: «npm run dashboard» en tu máquina o el Worker de Cloudflare. Ver dashboard/README.md.',
+      true,
+    );
+    return;
+  }
+  source = backend.mode === 'local' ? await createLocalSource(backend) : createCloudflareSource(backend);
   $('mode-badge').textContent = source.label;
   $('mode-badge').title =
     source.mode === 'local'
@@ -45,7 +53,7 @@ async function init() {
   fillFilters();
   renderLegend($('legend'));
   bindEvents();
-  if (source.mode === 'github') updateTokenButton();
+  if (source.needsKey) updateKeyButton();
 
   await refresh();
   if (source.running) followRun(source.running);
@@ -91,7 +99,7 @@ function syncFormVisibility() {
         : scenario?.heavy
           ? 'Los escenarios pesados se bloquean contra la API pública de demostración: indica la URL de tu propia API.'
           : 'Smoke: 1 usuario durante 30 segundos, seguro contra la API de demostración.';
-  } else if (source?.mode === 'github') {
+  } else if (source?.mode === 'cloudflare') {
     hint = 'La ejecución corre en GitHub Actions y tarda unos minutos en aparecer con resultados.';
   }
   $('form-hint').textContent = hint;
@@ -107,20 +115,20 @@ function bindEvents() {
   $('close-console-btn').addEventListener('click', () => $('console').classList.add('hidden'));
   $('history-body').addEventListener('click', onTableClick);
 
-  $('token-btn').addEventListener('click', openTokenDialog);
-  $('token-cancel').addEventListener('click', () => $('token-dialog').close());
-  $('token-clear').addEventListener('click', () => {
-    setToken('');
-    updateTokenButton();
-    $('token-dialog').close();
+  $('key-btn').addEventListener('click', openKeyDialog);
+  $('key-cancel').addEventListener('click', () => $('key-dialog').close());
+  $('key-clear').addEventListener('click', () => {
+    setKey('');
+    updateKeyButton();
+    $('key-dialog').close();
   });
-  // method="dialog": el formulario cierra el diálogo solo; aquí se guarda el token
-  $('token-dialog')
+  // method="dialog": el formulario cierra el diálogo solo; aquí se guarda la clave
+  $('key-dialog')
     .querySelector('form')
     .addEventListener('submit', () => {
-      if ($('token-input').value.trim()) setToken($('token-input').value);
-      $('token-input').value = '';
-      updateTokenButton();
+      if ($('key-input').value.trim()) setKey($('key-input').value);
+      $('key-input').value = '';
+      updateKeyButton();
     });
 }
 
@@ -142,9 +150,12 @@ async function onSubmit(e) {
   } catch (err) {
     return showMessage(err.message, true);
   }
-  if (source.mode === 'github' && !getToken()) {
-    openTokenDialog();
-    return showMessage('Conecta GitHub con un token para lanzar ejecuciones desde la página.', true);
+  if (!source.canRun) {
+    return showMessage('El Worker no tiene configurado el token de GitHub (secret GITHUB_TOKEN).', true);
+  }
+  if (source.needsKey && !getKey()) {
+    openKeyDialog();
+    return showMessage('Escribe la clave del dashboard para lanzar ejecuciones.', true);
   }
 
   $('run-btn').disabled = true;
@@ -165,6 +176,11 @@ async function onSubmit(e) {
     }
     await refresh();
   } catch (err) {
+    if (err.status === 401) {
+      setKey('');
+      updateKeyButton();
+      openKeyDialog();
+    }
     showMessage(err.message, true);
   } finally {
     $('run-btn').disabled = source.mode === 'local' && !!stopFollowing;
@@ -239,16 +255,16 @@ function showMessage(text, isError = false, html = false) {
   else box.textContent = text;
 }
 
-function openTokenDialog() {
-  $('token-input').value = '';
-  $('token-clear').classList.toggle('hidden', !getToken());
-  $('token-dialog').showModal();
+function openKeyDialog() {
+  $('key-input').value = '';
+  $('key-clear').classList.toggle('hidden', !getKey());
+  $('key-dialog').showModal();
 }
 
-function updateTokenButton() {
-  const btn = $('token-btn');
+function updateKeyButton() {
+  const btn = $('key-btn');
   btn.classList.remove('hidden');
-  btn.textContent = getToken() ? 'GitHub conectado' : 'Conectar GitHub';
+  btn.textContent = getKey() ? 'Clave guardada' : 'Escribir clave';
 }
 
 // ---------------------------------------------------------------- datos
@@ -265,8 +281,8 @@ async function refresh() {
 
 function schedulePoll(active) {
   clearTimeout(pollTimer);
-  // En modo local el log en vivo ya avisa; en GitHub se consulta cada 15 s mientras haya algo en curso
-  if (active && source.mode === 'github') pollTimer = setTimeout(refresh, POLL_MS);
+  // En modo local el log en vivo ya avisa; en Cloudflare se consulta cada 15 s mientras haya algo en curso
+  if (active && source.mode === 'cloudflare') pollTimer = setTimeout(refresh, POLL_MS);
 }
 
 function filtered() {
@@ -385,7 +401,7 @@ function renderTable() {
   $('history-empty').classList.toggle('hidden', list.length > 0);
   $('history-empty').textContent = runs.length
     ? 'Ninguna ejecución coincide con los filtros.'
-    : source.mode === 'github'
+    : source.mode === 'cloudflare'
       ? 'Todavía no hay ejecuciones publicadas. Lanza la primera con el formulario de arriba.'
       : 'Todavía no hay ejecuciones. Elige una suite y pulsa «Ejecutar pruebas».';
 

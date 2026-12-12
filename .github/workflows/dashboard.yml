@@ -1,5 +1,6 @@
 # Ejecución bajo demanda desde el dashboard web (o desde la pestaña Actions).
-# Corre la suite elegida y publica resultados + reportes en la rama gh-pages (GitHub Pages).
+# Corre la suite elegida y publica resultados + reportes en la rama dashboard-data,
+# de donde los lee el Worker de Cloudflare (dashboard/cloudflare).
 name: Dashboard
 
 on:
@@ -80,19 +81,20 @@ jobs:
         if: ${{ !cancelled() && steps.plan.outputs.type == 'playwright' }}
         run: npm run report:allure || echo "Sin resultados para Allure"
 
-      - name: Publicar en gh-pages
+      - name: Publicar en la rama dashboard-data
         if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ github.token }}
+          DATA_BRANCH: dashboard-data
         run: |
           remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           # Reintentos: otra ejecución puede haber publicado al mismo tiempo
           for attempt in 1 2 3 4 5; do
             rm -rf site
-            if git ls-remote --exit-code --heads "$remote" gh-pages > /dev/null; then
-              git clone --quiet --depth 1 --branch gh-pages "$remote" site
+            if git ls-remote --exit-code --heads "$remote" ${DATA_BRANCH} > /dev/null; then
+              git clone --quiet --depth 1 --branch ${DATA_BRANCH} "$remote" site
             else
-              git init --quiet -b gh-pages site
+              git init --quiet -b ${DATA_BRANCH} site
               git -C site remote add origin "$remote"
             fi
             node dashboard/scripts/ci.js publish site
@@ -100,14 +102,14 @@ jobs:
             git -C site config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git -C site add -A
             git -C site commit --quiet -m "dashboard: ejecución ${GITHUB_RUN_ID} (${INPUT_SUITE})"
-            if git -C site push --quiet origin gh-pages; then
+            if git -C site push --quiet origin ${DATA_BRANCH}; then
               echo "### Dashboard" >> "$GITHUB_STEP_SUMMARY"
-              echo "Resultados publicados en la rama gh-pages (GitHub Pages)." >> "$GITHUB_STEP_SUMMARY"
+              echo "Resultados publicados en la rama ${DATA_BRANCH}; se ven en el dashboard de Cloudflare." >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
             sleep $((attempt * 10))
           done
-          echo "No se pudo publicar en gh-pages" && exit 1
+          echo "No se pudo publicar en ${DATA_BRANCH}" && exit 1
 
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}

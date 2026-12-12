@@ -2,7 +2,7 @@
  * Pasos del workflow .github/workflows/dashboard.yml (GitHub Actions).
  *   node dashboard/scripts/ci.js plan              -> escribe type y engines en GITHUB_OUTPUT
  *   node dashboard/scripts/ci.js run               -> ejecuta Playwright o k6 y guarda el código de salida
- *   node dashboard/scripts/ci.js publish <sitio>   -> copia la página, los reportes y actualiza el historial
+ *   node dashboard/scripts/ci.js publish <carpeta> -> copia los reportes y actualiza el historial (rama dashboard-data)
  * Los valores del formulario llegan como variables de entorno (INPUT_*), nunca interpolados en el shell.
  */
 import fs from 'node:fs';
@@ -13,10 +13,9 @@ import { normalizeRequest, playwrightArgs, k6Args, enginesFor, findSuite } from 
 import { summarizePlaywright, summarizeK6, readJson } from '../lib/summarize.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const PUBLIC_DIR = path.join(ROOT, 'dashboard', 'public');
 const STATE_FILE = path.join(ROOT, 'reports', 'dashboard-state.json');
 const MAX_HISTORY = 200;
-/** Ejecuciones que conservan sus reportes en gh-pages (las más viejas quedan solo en el historial). */
+/** Ejecuciones que conservan sus reportes en la rama de datos (las más viejas quedan solo en el historial). */
 const KEEP_REPORTS = 30;
 
 const req = normalizeRequest({
@@ -73,18 +72,8 @@ function publish(siteDir) {
   const server = process.env.GITHUB_SERVER_URL || 'https://github.com';
   const state = readJson(STATE_FILE) || {};
 
-  // 1) La aplicación (siempre la versión de esta rama)
-  for (const entry of fs.readdirSync(PUBLIC_DIR)) {
-    copyIfExists(path.join(PUBLIC_DIR, entry), path.join(site, entry));
-  }
-  fs.writeFileSync(path.join(site, '.nojekyll'), '');
+  // 1) Reportes de esta ejecución
   fs.mkdirSync(path.join(site, 'data'), { recursive: true });
-  fs.writeFileSync(
-    path.join(site, 'data', 'config.json'),
-    JSON.stringify({ repo, workflow: 'dashboard.yml', ref: process.env.GITHUB_REF_NAME || 'main' }, null, 2),
-  );
-
-  // 2) Reportes de esta ejecución
   const runDir = path.join(site, 'runs', String(runId));
   fs.mkdirSync(runDir, { recursive: true });
   const links = { actions: `${server}/${repo}/actions/runs/${runId}` };
@@ -119,7 +108,7 @@ function publish(siteDir) {
   if (!record.durationMs && record.startedAt)
     record.durationMs = Date.parse(record.finishedAt) - Date.parse(record.startedAt);
 
-  // 3) Historial: se reemplaza si ya existía (reintento de publicación) y se recorta
+  // 2) Historial: se reemplaza si ya existía (reintento de publicación) y se recorta
   const historyFile = path.join(site, 'data', 'history.json');
   let history = (readJson(historyFile) || []).filter((r) => r.id !== record.id);
   history.unshift(record);

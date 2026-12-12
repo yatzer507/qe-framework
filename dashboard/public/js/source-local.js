@@ -41,13 +41,12 @@ export async function createLocalSource(config) {
   };
 }
 
-/** true si la página la sirve el servidor local (npm run dashboard). */
-export async function detectLocal() {
+/** Configuración del backend que sirve la página: servidor local o Worker de Cloudflare. */
+export async function detectBackend() {
   try {
     const res = await fetch('api/config', { cache: 'no-store' });
     if (!res.ok) return null;
-    const data = await res.json();
-    return data.mode === 'local' ? data : null;
+    return await res.json();
   } catch {
     return null;
   }

@@ -18,7 +18,7 @@
         <span class="mode" id="mode-badge">Cargando…</span>
       </div>
       <div class="topbar-actions">
-        <button type="button" class="btn ghost hidden" id="token-btn">Conectar GitHub</button>
+        <button type="button" class="btn ghost hidden" id="key-btn">Escribir clave</button>
         <button type="button" class="btn ghost" id="refresh-btn" title="Actualizar historial">
           Actualizar
         </button>
@@ -134,29 +134,24 @@
       </section>
     </main>
 
-    <dialog id="token-dialog">
+    <dialog id="key-dialog">
       <form method="dialog" class="dialog-body">
-        <h2>Conectar con GitHub</h2>
+        <h2>Clave del dashboard</h2>
         <p>
-          Para lanzar ejecuciones desde esta página hace falta un token de GitHub con permiso
-          <strong>Actions: lectura y escritura</strong> sobre el repositorio. Crea uno
-          <em>fine-grained</em> en
-          <a href="https://github.com/settings/personal-access-tokens/new" target="_blank" rel="noopener"
-            >GitHub → Settings → Tokens</a
-          >
-          limitado solo a este repositorio.
+          Este dashboard está protegido: para lanzar ejecuciones escribe la clave configurada en el Worker
+          (secret <code>DASHBOARD_PASSWORD</code>). Ver el historial no la necesita.
         </p>
         <p class="hint">
-          El token se guarda solo en este navegador (localStorage) y se envía únicamente a api.github.com.
+          La clave se guarda solo en este navegador. El token de GitHub nunca sale del Worker.
         </p>
         <label class="field">
-          <span>Token</span>
-          <input type="password" id="token-input" autocomplete="off" placeholder="github_pat_…" />
+          <span>Clave</span>
+          <input type="password" id="key-input" autocomplete="current-password" />
         </label>
         <div class="dialog-actions">
-          <button type="button" class="btn ghost" id="token-clear">Borrar token</button>
-          <button type="button" class="btn ghost" id="token-cancel">Cancelar</button>
-          <button type="submit" class="btn primary" id="token-save">Guardar token</button>
+          <button type="button" class="btn ghost" id="key-clear">Borrar clave</button>
+          <button type="button" class="btn ghost" id="key-cancel">Cancelar</button>
+          <button type="submit" class="btn primary" id="key-save">Guardar clave</button>
         </div>
       </form>
     </dialog>
