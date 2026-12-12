@@ -1,0 +1,16 @@
+node_modules/
+.env
+reports/
+allure-results/
+allure-report/
+test-results/
+playwright-report/
+blob-report/
+playwright/.cache/
+k6/results/*
+!k6/results/.gitkeep
+# BrowserStack
+log/
+browserstack.err
+local.log
+.DS_Store

@@ -1,0 +1,4 @@
+{
+  "invalid": { "username": "usuario_inexistente", "password": "clave_incorrecta" },
+  "empty": { "username": "", "password": "" }
+}

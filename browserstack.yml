@@ -1,0 +1,42 @@
+# =============================================================
+# BrowserStack: SOLO CONFIGURACIÓN (todavía no hay cuenta)
+# Las credenciales se leen de variables de entorno, nunca se escriben aquí:
+#   BROWSERSTACK_USERNAME y BROWSERSTACK_ACCESS_KEY
+# Ejecutar: npm run test:browserstack
+# Referencia: https://www.browserstack.com/docs/automate/playwright
+# =============================================================
+userName: ${BROWSERSTACK_USERNAME}
+accessKey: ${BROWSERSTACK_ACCESS_KEY}
+
+framework: playwright
+projectName: qe-framework
+buildName: qe-framework-${TEST_ENV}
+buildIdentifier: '#${BUILD_NUMBER}'
+
+# Dispositivos y navegadores donde correr. Ajusta según tu plan de BrowserStack.
+platforms:
+  # Escritorio
+  - os: Windows
+    osVersion: 11
+    browserName: chrome
+    browserVersion: latest
+  - os: OS X
+    osVersion: Sonoma
+    browserName: playwright-webkit
+    browserVersion: latest
+  # Mobile real (Android)
+  - deviceName: Samsung Galaxy S23
+    osVersion: 13.0
+    browserName: chrome
+    deviceOrientation: portrait
+
+parallelsPerPlatform: 1
+
+# Necesario si la app bajo prueba es local o está en una red privada
+browserstackLocal: false
+
+# Observabilidad y depuración
+testObservability: true
+debug: false
+networkLogs: false
+consoleLogs: errors
