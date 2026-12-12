@@ -1,0 +1,52 @@
+[
+  {
+    "id": "49037917625",
+    "source": "github",
+    "suite": "e2e",
+    "env": "qa",
+    "browser": "all",
+    "grep": "",
+    "k6Scenario": "",
+    "apiBaseUrl": "",
+    "totals": {
+      "total": 60,
+      "passed": 60,
+      "failed": 0,
+      "flaky": 0,
+      "skipped": 0
+    },
+    "projects": {
+      "chromium": {
+        "passed": 20,
+        "failed": 0,
+        "flaky": 0,
+        "skipped": 0
+      },
+      "firefox": {
+        "passed": 20,
+        "failed": 0,
+        "flaky": 0,
+        "skipped": 0
+      },
+      "webkit": {
+        "passed": 20,
+        "failed": 0,
+        "flaky": 0,
+        "skipped": 0
+      }
+    },
+    "failures": [],
+    "errors": [],
+    "durationMs": 39931,
+    "status": "passed",
+    "startedAt": "2026-12-12T23:04:37.089Z",
+    "finishedAt": "2026-12-12T23:05:19.179Z",
+    "actor": "yatzer507",
+    "sha": "403a152",
+    "links": {
+      "actions": "https://github.com/yatzer507/qe-framework/actions/runs/49037917625",
+      "html": "runs/49037917625/html/index.html",
+      "allure": "runs/49037917625/allure/index.html"
+    }
+  }
+]
