@@ -17,6 +17,16 @@ export class ProductDetailPage extends BasePage {
     this.backButton = this.byTestId('back-to-products');
   }
 
+  /**
+   * SauceDemo es una SPA: la URL cambia antes de que se pinte el detalle, y mientras tanto
+   * 'inventory-item-name' coincide con las 6 tarjetas del catálogo (violación de strict mode).
+   * El botón "Back to products" solo existe en el detalle, así que se espera a que aparezca.
+   */
+  async expectLoaded(): Promise<void> {
+    await super.expectLoaded();
+    await expect(this.backButton).toBeVisible();
+  }
+
   async expectProduct(productName: string): Promise<void> {
     await this.expectLoaded();
     await expect(this.name).toHaveText(productName);
