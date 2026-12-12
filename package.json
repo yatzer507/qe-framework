@@ -16,6 +16,10 @@
     "test:chromium": "playwright test --project=chromium",
     "test:api": "playwright test --project=api",
     "test:mobile": "playwright test --project=mobile-chrome --project=mobile-safari",
+    "test:visual": "playwright test --project=visual",
+    "test:visual:update": "playwright test --project=visual --update-snapshots=all",
+    "test:a11y": "playwright test --project=a11y",
+    "test:regression": "playwright test --grep @regression",
     "test:smoke": "playwright test --grep @smoke",
     "test:headed": "playwright test --project=chromium --headed",
     "test:debug": "playwright test --project=chromium --debug",
@@ -29,7 +33,13 @@
     "lint:fix": "eslint . --fix",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "install:browsers": "playwright install --with-deps"
+    "install:browsers": "playwright install --with-deps",
+    "k6:smoke": "k6 run k6/scenarios/smoke.js",
+    "k6:load": "k6 run k6/scenarios/load.js",
+    "k6:stress": "k6 run k6/scenarios/stress.js",
+    "k6:spike": "k6 run k6/scenarios/spike.js",
+    "k6:soak": "k6 run k6/scenarios/soak.js",
+    "k6:breakpoint": "k6 run k6/scenarios/breakpoint.js"
   },
   "devDependencies": {
     "@axe-core/playwright": "^4.14.1",
@@ -48,6 +58,7 @@
     "globals": "^17.15.0",
     "prettier": "^3.10.2",
     "typescript": "~6.0.3",
-    "typescript-eslint": "^8.75.0"
+    "typescript-eslint": "^8.75.0",
+    "zod": "^4.6.7"
   }
 }

@@ -1,0 +1,68 @@
+# Regresión completa programada (lunes a viernes, 06:00 UTC) y ejecución manual de k6 pesado.
+name: Nightly
+
+on:
+  schedule:
+    - cron: '0 6 * * 1-5'
+  workflow_dispatch:
+    inputs:
+      k6_scenario:
+        description: Escenario de k6 (los pesados requieren api_base_url propia)
+        default: smoke
+        type: choice
+        options: [smoke, load, stress, spike, soak, breakpoint]
+      api_base_url:
+        description: URL de la API a probar con k6 (vacío = la del entorno)
+        required: false
+      test_env:
+        description: Entorno
+        default: qa
+        type: choice
+        options: [dev, qa, staging]
+
+env:
+  TEST_ENV: ${{ inputs.test_env || 'qa' }}
+  USER_PASSWORD: ${{ secrets.USER_PASSWORD }}
+
+jobs:
+  regression:
+    name: Regresión completa
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps
+      - run: npx playwright test
+      - run: npm run report:allure
+        if: ${{ !cancelled() }}
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: nightly-reports
+          path: |
+            reports/
+            test-results/
+          retention-days: 30
+
+  performance:
+    name: k6 (${{ inputs.k6_scenario || 'smoke' }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v5
+      - uses: grafana/setup-k6-action@v1
+      - name: Ejecutar escenario
+        env:
+          API_BASE_URL: ${{ inputs.api_base_url }}
+        run: k6 run k6/scenarios/${{ inputs.k6_scenario || 'smoke' }}.js
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: k6-${{ inputs.k6_scenario || 'smoke' }}
+          path: k6/results/
+          retention-days: 30

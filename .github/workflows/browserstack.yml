@@ -1,0 +1,44 @@
+# BrowserStack: solo manual. Requiere los secrets BROWSERSTACK_USERNAME y BROWSERSTACK_ACCESS_KEY.
+# Sin ellos, el job se salta con un aviso en lugar de fallar.
+name: BrowserStack
+
+on:
+  workflow_dispatch:
+    inputs:
+      test_env:
+        description: Entorno
+        default: qa
+        type: choice
+        options: [dev, qa, staging]
+
+env:
+  TEST_ENV: ${{ inputs.test_env }}
+  BROWSERSTACK_USERNAME: ${{ secrets.BROWSERSTACK_USERNAME }}
+  BROWSERSTACK_ACCESS_KEY: ${{ secrets.BROWSERSTACK_ACCESS_KEY }}
+  BUILD_NUMBER: ${{ github.run_number }}
+
+jobs:
+  browserstack:
+    name: Dispositivos reales (BrowserStack)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verificar credenciales
+        id: creds
+        run: |
+          if [ -z "$BROWSERSTACK_USERNAME" ] || [ -z "$BROWSERSTACK_ACCESS_KEY" ]; then
+            echo "::warning::Faltan los secrets de BrowserStack. Agrégalos en Settings > Secrets and variables > Actions."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v5
+        if: steps.creds.outputs.ready == 'true'
+      - uses: actions/setup-node@v5
+        if: steps.creds.outputs.ready == 'true'
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+        if: steps.creds.outputs.ready == 'true'
+      - run: npm run test:browserstack
+        if: steps.creds.outputs.ready == 'true'

@@ -1,0 +1,195 @@
+# Pipeline principal: corre en cada PR y en cada push a main.
+# Calidad de código, API, E2E por navegador, mobile, accesibilidad, visual, k6 smoke y reporte Allure unificado.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      test_env:
+        description: Entorno (dev, qa, staging)
+        default: qa
+        type: choice
+        options: [dev, qa, staging]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  TEST_ENV: ${{ inputs.test_env || 'qa' }}
+  # Secretos opcionales: si existen en el repo, sobrescriben config/env/<entorno>.env
+  USER_PASSWORD: ${{ secrets.USER_PASSWORD }}
+
+jobs:
+  quality:
+    name: Calidad de código
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run format:check
+
+  api:
+    name: API
+    needs: quality
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright test --project=api
+      - uses: ./.github/actions/upload-results
+        if: ${{ !cancelled() }}
+        with:
+          name: api
+
+  e2e:
+    name: E2E (${{ matrix.project }})
+    needs: quality
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        project: [chromium, firefox, webkit]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps ${{ matrix.project }}
+      - run: npx playwright test --project=${{ matrix.project }}
+      - uses: ./.github/actions/upload-results
+        if: ${{ !cancelled() }}
+        with:
+          name: e2e-${{ matrix.project }}
+
+  mobile:
+    name: Mobile (emulación)
+    needs: quality
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium webkit
+      - run: npm run test:mobile
+      - uses: ./.github/actions/upload-results
+        if: ${{ !cancelled() }}
+        with:
+          name: mobile
+
+  a11y:
+    name: Accesibilidad
+    needs: quality
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:a11y
+      - uses: ./.github/actions/upload-results
+        if: ${{ !cancelled() }}
+        with:
+          name: a11y
+
+  visual:
+    name: Regresión visual
+    needs: quality
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          # En PRs del mismo repo se trabaja sobre la rama para poder guardar líneas base nuevas
+          ref: ${{ github.event.pull_request.head.ref || github.ref }}
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      # 'missing' crea las líneas base que falten y compara las que ya existen
+      - run: npx playwright test --project=visual --update-snapshots=missing
+      - name: Guardar líneas base nuevas en la rama del PR
+        if: >-
+          ${{ success() && github.event_name == 'pull_request' &&
+              github.event.pull_request.head.repo.full_name == github.repository }}
+        run: |
+          if [ -n "$(git status --porcelain tests/visual/__screenshots__)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add tests/visual/__screenshots__
+            git commit -m "test(visual): agregar líneas base generadas en CI"
+            git push
+          else
+            echo "Sin líneas base nuevas"
+          fi
+      - uses: ./.github/actions/upload-results
+        if: ${{ !cancelled() }}
+        with:
+          name: visual
+
+  k6-smoke:
+    name: Rendimiento (k6 smoke)
+    needs: quality
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: grafana/setup-k6-action@v1
+      - run: k6 run k6/scenarios/smoke.js
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: k6-smoke
+          path: k6/results/
+          retention-days: 14
+
+  report:
+    name: Reporte Allure
+    needs: [api, e2e, mobile, a11y, visual]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: allure-results-*
+          path: allure-results
+          merge-multiple: true
+      - run: npm run report:allure
+      - uses: actions/upload-artifact@v4
+        with:
+          name: allure-report
+          path: reports/allure
+          retention-days: 14
+      - name: Resumen
+        run: |
+          echo "### Reporte Allure" >> "$GITHUB_STEP_SUMMARY"
+          echo "Descarga el artefacto **allure-report** y abre index.html (o usa \`npx allure open\`)." >> "$GITHUB_STEP_SUMMARY"

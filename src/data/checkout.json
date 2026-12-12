@@ -1,0 +1,8 @@
+{
+  "taxRate": 0.08,
+  "requiredFieldErrors": [
+    { "field": "firstName", "message": "First Name is required" },
+    { "field": "lastName", "message": "Last Name is required" },
+    { "field": "postalCode", "message": "Postal Code is required" }
+  ]
+}
