@@ -14,6 +14,11 @@ if (!ENV_NAMES.includes(requested)) {
   throw new Error(`TEST_ENV="${requested}" no es válido. Usa uno de: ${ENV_NAMES.join(', ')}`);
 }
 
+// En CI un secret no definido llega como cadena vacía; se trata como "no definido" para usar el del archivo.
+for (const [key, value] of Object.entries(process.env)) {
+  if (value === '') delete process.env[key];
+}
+
 // dotenv no sobrescribe variables ya definidas, así que el primero que se carga gana.
 dotenv.config({ path: path.resolve(__dirname, '..', '.env'), quiet: true });
 dotenv.config({ path: path.resolve(__dirname, 'env', `${requested}.env`), quiet: true });
