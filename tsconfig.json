@@ -15,5 +15,14 @@
     "types": ["node"]
   },
   "include": ["**/*.ts", "**/*.js"],
-  "exclude": ["node_modules", "k6", "reports", "allure-results", "test-results"]
+  "exclude": [
+    "node_modules",
+    "k6",
+    "dashboard",
+    "dashboard-data",
+    "site",
+    "reports",
+    "allure-results",
+    "test-results"
+  ]
 }

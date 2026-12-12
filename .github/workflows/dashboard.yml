@@ -1,0 +1,125 @@
+# Ejecución bajo demanda desde el dashboard web (o desde la pestaña Actions).
+# Corre la suite elegida y publica resultados + reportes en la rama gh-pages (GitHub Pages).
+name: Dashboard
+
+on:
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: Suite a ejecutar
+        default: smoke
+        type: choice
+        options: [e2e, api, mobile, visual, a11y, smoke, regression, all, k6]
+      browser:
+        description: Navegador (solo E2E)
+        default: all
+        type: choice
+        options: [all, chromium, firefox, webkit]
+      test_env:
+        description: Entorno
+        default: qa
+        type: choice
+        options: [qa, dev, staging]
+      grep:
+        description: Filtro opcional por título o etiqueta (expresión regular, p. ej. @checkout)
+        required: false
+      k6_scenario:
+        description: Escenario k6 (solo suite k6; los pesados requieren api_base_url propia)
+        default: smoke
+        type: choice
+        options: [smoke, load, stress, spike, soak, breakpoint]
+      api_base_url:
+        description: URL de la API para k6 (vacío = la del entorno)
+        required: false
+
+run-name: 'Dashboard · ${{ inputs.suite }} · ${{ inputs.test_env }}'
+
+permissions:
+  contents: write
+
+env:
+  TEST_ENV: ${{ inputs.test_env }}
+  USER_PASSWORD: ${{ secrets.USER_PASSWORD }}
+  # Los valores del formulario se leen como variables de entorno en dashboard/scripts/ci.js
+  INPUT_SUITE: ${{ inputs.suite }}
+  INPUT_BROWSER: ${{ inputs.browser }}
+  INPUT_TEST_ENV: ${{ inputs.test_env }}
+  INPUT_GREP: ${{ inputs.grep }}
+  INPUT_K6_SCENARIO: ${{ inputs.k6_scenario }}
+  INPUT_API_BASE_URL: ${{ inputs.api_base_url }}
+
+jobs:
+  run:
+    name: Ejecutar y publicar
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+
+      - name: Plan
+        id: plan
+        run: node dashboard/scripts/ci.js plan
+
+      - name: Instalar navegadores
+        if: ${{ steps.plan.outputs.engines != '' }}
+        run: npx playwright install --with-deps ${{ steps.plan.outputs.engines }}
+
+      - uses: grafana/setup-k6-action@v1
+        if: ${{ steps.plan.outputs.type == 'k6' }}
+
+      - name: Ejecutar pruebas
+        id: tests
+        run: node dashboard/scripts/ci.js run
+
+      - name: Generar Allure
+        if: ${{ !cancelled() && steps.plan.outputs.type == 'playwright' }}
+        run: npm run report:allure || echo "Sin resultados para Allure"
+
+      - name: Publicar en gh-pages
+        if: ${{ !cancelled() }}
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          remote="https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
+          # Reintentos: otra ejecución puede haber publicado al mismo tiempo
+          for attempt in 1 2 3 4 5; do
+            rm -rf site
+            if git ls-remote --exit-code --heads "$remote" gh-pages > /dev/null; then
+              git clone --quiet --depth 1 --branch gh-pages "$remote" site
+            else
+              git init --quiet -b gh-pages site
+              git -C site remote add origin "$remote"
+            fi
+            node dashboard/scripts/ci.js publish site
+            git -C site config user.name "github-actions[bot]"
+            git -C site config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git -C site add -A
+            git -C site commit --quiet -m "dashboard: ejecución ${GITHUB_RUN_ID} (${INPUT_SUITE})"
+            if git -C site push --quiet origin gh-pages; then
+              echo "### Dashboard" >> "$GITHUB_STEP_SUMMARY"
+              echo "Resultados publicados en la rama gh-pages (GitHub Pages)." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep $((attempt * 10))
+          done
+          echo "No se pudo publicar en gh-pages" && exit 1
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ !cancelled() }}
+        with:
+          name: dashboard-run
+          path: |
+            reports/
+            test-results/
+            k6/results/
+          retention-days: 14
+          if-no-files-found: ignore
+
+      - name: Resultado
+        if: ${{ !cancelled() }}
+        run: exit ${{ steps.tests.outputs.exit_code || 1 }}

@@ -33,6 +33,8 @@ export default defineConfig({
     ['list'],
     ['html', { outputFolder: 'reports/html', open: 'never' }],
     ['junit', { outputFile: 'reports/junit/results.xml' }],
+    // Lo lee el dashboard (dashboard/) para el historial de ejecuciones
+    ['json', { outputFile: 'reports/json/results.json' }],
     [
       'allure-playwright',
       {
