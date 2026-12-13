@@ -157,6 +157,7 @@
           <p class="run-meta" id="qa-repo"></p>
         </div>
         <nav class="qa-jump" aria-label="Secciones">
+          <a href="#qa-release-title">Salida</a>
           <a href="#qa-stories-title">Historias</a>
           <a href="#qa-quality-title">Diseño y riesgo</a>
           <a href="#qa-actions-title">Ejecutar o generar</a>
@@ -180,6 +181,31 @@
             <span class="run-meta">últimas ejecuciones publicadas</span>
           </div>
           <div id="qa-trend"></div>
+        </section>
+      </div>
+
+      <section class="card" aria-labelledby="qa-release-title">
+        <div class="card-head">
+          <h2 id="qa-release-title">Salida</h2>
+          <span class="run-meta">semáforo por historia: ¿podemos salir?</span>
+        </div>
+        <div id="qa-release"></div>
+      </section>
+
+      <div class="qa-grid">
+        <section class="card" aria-labelledby="qa-unstable-title">
+          <div class="card-head">
+            <h2 id="qa-unstable-title">Inestables</h2>
+            <span class="run-meta">pasan y fallan sin cambios; @flaky = en cuarentena</span>
+          </div>
+          <div id="qa-unstable"></div>
+        </section>
+        <section class="card" aria-labelledby="qa-perf-title">
+          <div class="card-head">
+            <h2 id="qa-perf-title">Rendimiento (p95)</h2>
+            <span class="run-meta">k6, milisegundos por historia</span>
+          </div>
+          <div id="qa-perf"></div>
         </section>
       </div>
 

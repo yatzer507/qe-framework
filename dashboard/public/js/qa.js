@@ -21,8 +21,11 @@ import {
   buildStories,
   caseStats,
   filterStories,
+  perfSeries,
+  releaseView,
   techniqueUsage,
   trendSeries,
+  unstableView,
 } from './qa-model.js';
 
 const $ = (id) => document.getElementById(id);
@@ -81,24 +84,29 @@ export async function initQa(context) {
   $('qa-gen-form').addEventListener('submit', onGenerate);
   $('qa-stories').addEventListener('click', onStoryClick);
   $('qa-attention').addEventListener('click', onStoryClick);
+  $('qa-release').addEventListener('click', onStoryClick);
   $('qa-filters').addEventListener('input', renderStories);
   $('qa-filters').addEventListener('submit', (e) => e.preventDefault());
   await refreshQa();
 }
 
 export async function refreshQa() {
-  const [config, coverage, results, jira, history] = await Promise.all([
+  const [config, coverage, results, jira, history, release, stability] = await Promise.all([
     getJson('api/qa/config'),
     getJson('qa/coverage.json'),
     getJson('qa/results.json'),
     getJson('qa/jira.json'),
     getJson('qa/history.json'),
+    getJson('qa/release.json'),
+    getJson('qa/estabilidad.json'),
   ]);
   state = {
     config,
     coverage,
     results,
     jira,
+    release,
+    stability,
     history: history || [],
     stories: buildStories(coverage, results, jira),
   };
@@ -231,6 +239,9 @@ function render() {
       'qa-attention',
       'qa-trend',
       'qa-techniques',
+      'qa-release',
+      'qa-unstable',
+      'qa-perf',
     ])
       $(id).innerHTML = '';
     $('qa-empty').textContent =
@@ -240,6 +251,9 @@ function render() {
   renderKpis();
   renderAttention();
   renderTrend();
+  renderRelease();
+  renderUnstable();
+  renderPerf();
   renderStories();
   renderHeatmap();
   renderTechniques();
@@ -545,4 +559,83 @@ function renderHistory() {
         })
         .join('')
     : '<tr><td colspan="9" class="run-meta">Sin ejecuciones publicadas todavía.</td></tr>';
+}
+
+const LIGHT = {
+  verde: { cls: 'good', label: 'Verde', icon: '●' },
+  amarillo: { cls: 'warn', label: 'Amarillo', icon: '●' },
+  rojo: { cls: 'bad', label: 'Rojo', icon: '●' },
+};
+
+/** Semáforo de salida: veredicto del conjunto y una fila por historia con el motivo. */
+function renderRelease() {
+  const view = releaseView(state.release);
+  if (!view) {
+    $('qa-release').innerHTML =
+      '<p class="run-meta">El semáforo aparece cuando el CI publica qa/release.json (npm run release:gate).</p>';
+    return;
+  }
+  const l = LIGHT[view.overall] || LIGHT.amarillo;
+  const when = view.generatedAt ? ` · ${escapeHtml(new Date(view.generatedAt).toLocaleString('es'))}` : '';
+  $('qa-release').innerHTML = `<p class="release-overall"><span class="tag ${l.cls}">${l.label}</span>
+      <span class="run-meta">${view.count.verde} verde · ${view.count.amarillo} amarillo · ${view.count.rojo} rojo · ambiente ${escapeHtml(view.environment || 'qa')}${when}</span></p>
+    <ul class="findings">${view.stories
+      .map((s) => {
+        const sl = LIGHT[s.light] || LIGHT.amarillo;
+        return `<li><span class="tag ${sl.cls}">${sl.label}</span> <button type="button" class="linkish" data-action="focus" data-key="${escapeHtml(s.key)}">${escapeHtml(s.key)}</button> ${escapeHtml(s.reasons.join(' · '))}</li>`;
+      })
+      .join('')}</ul>`;
+}
+
+/** Escenarios inestables y su estado de cuarentena (@flaky). */
+function renderUnstable() {
+  const items = unstableView(state.stability);
+  if (!state.stability) {
+    $('qa-unstable').innerHTML =
+      '<p class="run-meta">Aparece cuando el CI publica qa/estabilidad.json (npm run estabilidad).</p>';
+    return;
+  }
+  $('qa-unstable').innerHTML = items.length
+    ? `<ul class="findings">${items
+        .map(
+          (i) =>
+            `<li><span class="tag ${i.quarantined ? 'warn' : 'bad'}">${i.quarantined ? 'En cuarentena' : 'Nuevo'}</span> <strong>${escapeHtml(i.story)}</strong> ${escapeHtml(i.name)} <span class="run-meta">${i.failed} fallos · ${i.flaky} flaky · ${i.flips} cambios en ${i.executed} ejecuciones</span></li>`,
+        )
+        .join('')}</ul>`
+    : `<p class="run-meta"><span class="tag good">OK</span> Sin escenarios inestables en las últimas ${escapeHtml(String(state.stability.runs || ''))} ejecuciones.</p>`;
+}
+
+/** p95 de k6 por historia en las últimas ejecuciones (líneas en SVG, una por historia). */
+function renderPerf() {
+  const series = perfSeries(state.history).filter((s) => s.points.length);
+  if (!series.length || series.every((s) => s.points.length < 2)) {
+    $('qa-perf').innerHTML =
+      '<p class="run-meta">La tendencia de p95 aparece con dos ejecuciones de k6 publicadas.</p>';
+    return;
+  }
+  const colors = ['var(--accent)', 'var(--good)', 'var(--warning)', 'var(--critical)'];
+  const w = 520;
+  const h = 160;
+  const pad = 36;
+  const runs = series[0].runs;
+  const max = Math.max(...series.flatMap((s) => s.points.map((p) => p.p95)), 1);
+  const top = Math.ceil(max / 100) * 100;
+  const x = (i) => pad + (runs > 1 ? (i * (w - pad - 8)) / (runs - 1) : 0);
+  const y = (v) => h - 24 - (v / top) * (h - 24 - 8);
+  const grid = [0, top / 2, top]
+    .map(
+      (v) =>
+        `<line x1="${pad}" x2="${w - 8}" y1="${y(v)}" y2="${y(v)}" class="grid-line"/><text x="${pad - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>`,
+    )
+    .join('');
+  const lines = series
+    .map(
+      (s, k) =>
+        `<polyline fill="none" stroke="${colors[k % colors.length]}" stroke-width="2" points="${s.points.map((p) => `${x(p.i).toFixed(1)},${y(p.p95).toFixed(1)}`).join(' ')}"><title>${escapeHtml(s.story)}</title></polyline>`,
+    )
+    .join('');
+  const last = series.map((s) => `${s.story}: ${s.points.at(-1).p95} ms`).join(', ');
+  $('qa-perf').innerHTML =
+    `<svg class="trend" viewBox="0 0 ${w} ${h}" role="img" aria-label="p95 en milisegundos por historia. Último: ${escapeHtml(last)}">${grid}${lines}</svg>
+    <div class="legend">${series.map((s, k) => `<span><i class="swatch" style="background:${colors[k % colors.length]}"></i>${escapeHtml(s.story)} ${s.points.at(-1).p95} ms</span>`).join('')}</div>`;
 }
