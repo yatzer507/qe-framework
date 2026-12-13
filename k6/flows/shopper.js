@@ -48,7 +48,9 @@ export function shopperFlow() {
 
   group('03 búsqueda', () => {
     const term = searchTerms[Math.floor(Math.random() * searchTerms.length)];
-    const res = http.get(`${base}/products/search?q=${term}`, { tags: { name: 'search' } });
+    const res = http.get(`${base}/products/search?q=${encodeURIComponent(term)}`, {
+      tags: { name: 'search' },
+    });
     ok = expectStatus(res, 200, 'search', { 'responde total': (b) => typeof b.total === 'number' }) && ok;
   });
   think();

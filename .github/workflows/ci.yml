@@ -169,6 +169,8 @@ jobs:
       - uses: grafana/setup-k6-action@v1
         with:
           k6-version: '2.4.0'
+      - name: Validar escenarios (k6 inspect)
+        run: for f in k6/scenarios/*.js; do k6 inspect "$f" > /dev/null || exit 1; done
       - run: k6 run k6/scenarios/smoke.js
       - uses: actions/upload-artifact@v4
         if: ${{ !cancelled() }}

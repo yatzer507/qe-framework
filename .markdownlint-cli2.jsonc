@@ -11,6 +11,7 @@
   },
   "globs": ["**/*.md"],
   "ignores": [
+    ".claude/skills/**",
     "node_modules/**",
     "dashboard-data/**",
     "reports/**",
