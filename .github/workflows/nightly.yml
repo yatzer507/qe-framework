@@ -40,7 +40,7 @@ jobs:
       - run: npx playwright test
       - run: npm run report:allure
         if: ${{ !cancelled() }}
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
           name: nightly-reports
@@ -62,7 +62,7 @@ jobs:
         env:
           API_BASE_URL: ${{ inputs.api_base_url }}
         run: k6 run k6/scenarios/${{ inputs.k6_scenario || 'smoke' }}.js
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
           name: k6-${{ inputs.k6_scenario || 'smoke' }}
