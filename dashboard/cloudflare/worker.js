@@ -129,7 +129,7 @@ async function api(request, env, url) {
           perf_profile: 'ci',
           publish_jira: true,
         }
-      : { issue_keys: req.keys, test_types: req.types };
+      : { issue_keys: req.keys, test_types: req.types, phase: req.phase, test_env: req.env };
     const data = await gh(env, 'POST', `/repos/${env.TESTS_REPO}/actions/workflows/${workflow}/dispatches`, {
       ref: 'main',
       inputs,

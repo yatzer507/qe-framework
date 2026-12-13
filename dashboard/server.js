@@ -327,6 +327,8 @@ const server = http.createServer(async (req, res) => {
     if (req.method !== 'GET') return json(res, 405, { error: 'Método no permitido' });
     if (parts[0] === 'runs') return serveStatic(res, RUNS_DIR, parts.slice(1).join('/'));
     if (parts[0] === 'data') return json(res, 404, { error: 'No encontrado' });
+    if (parts[0] === 'qa' && parts[1] === 'jira.json')
+      return serveStatic(res, path.join(QA_REPO_DIR, 'reports', 'jira'), 'jira.json');
     if (parts[0] === 'qa') return serveStatic(res, QA_DATA_DIR, parts.slice(1).join('/'));
     return serveStatic(res, PUBLIC_DIR, parts.join('/'));
   } catch (err) {

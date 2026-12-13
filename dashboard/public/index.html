@@ -151,60 +151,75 @@
     </main>
 
     <main id="view-qa" class="hidden" role="tabpanel" aria-labelledby="tab-qa">
-      <section class="card" aria-labelledby="qa-run-title">
-        <div class="card-head">
-          <h2 id="qa-run-title">Ejecutar pruebas de historias</h2>
-          <span class="run-meta" id="qa-repo"></span>
+      <div class="qa-head">
+        <div>
+          <h2 class="qa-title">Calidad por historia de Jira</h2>
+          <p class="run-meta" id="qa-repo"></p>
         </div>
-        <form id="qa-run-form" class="run-form" novalidate>
-          <label class="field">
-            <span>Ambiente</span>
-            <select name="env" id="qa-env"></select>
-          </label>
-          <label class="field">
-            <span>Tipo de prueba</span>
-            <select name="projects" id="qa-projects"></select>
-          </label>
-          <label class="field grow">
-            <span>Filtro <small>(historia, tag o riesgo)</small></span>
-            <input name="grep" id="qa-grep" type="text" placeholder="@SCRUM-8 o @smoke" autocomplete="off" />
-          </label>
-          <label class="field grow">
-            <span>URL de la app <small>(opcional, cualquier ambiente)</small></span>
-            <input
-              name="baseUrl"
-              id="qa-base-url"
-              type="url"
-              placeholder="https://pr-123.mi-app.dev"
-              autocomplete="off"
-            />
-          </label>
-          <div class="field actions">
-            <button type="submit" class="btn primary" id="qa-run-btn">Ejecutar</button>
-          </div>
-        </form>
-        <div class="chips" id="qa-chips" aria-label="Filtros rápidos"></div>
-        <p class="notice hidden" id="qa-msg" role="status"></p>
-      </section>
+        <nav class="qa-jump" aria-label="Secciones">
+          <a href="#qa-stories-title">Historias</a>
+          <a href="#qa-quality-title">Diseño y riesgo</a>
+          <a href="#qa-actions-title">Ejecutar o generar</a>
+          <a href="#qa-history-title">Ejecuciones</a>
+        </nav>
+      </div>
 
-      <section class="kpis" id="qa-kpis" aria-label="Indicadores de cobertura"></section>
+      <section class="kpis" id="qa-kpis" aria-label="Indicadores de calidad"></section>
 
       <div class="qa-grid">
-        <section class="card" aria-labelledby="qa-risk-title">
+        <section class="card" aria-labelledby="qa-attention-title">
           <div class="card-head">
-            <h2 id="qa-risk-title">Mapa de riesgo</h2>
-            <span class="run-meta">escenarios por impacto y probabilidad</span>
+            <h2 id="qa-attention-title">Qué atender ahora</h2>
+            <span class="run-meta">fallos, bugs, manuales y huecos de cobertura</span>
           </div>
-          <div id="qa-heatmap"></div>
+          <ul class="findings" id="qa-attention"></ul>
         </section>
-        <section class="card" aria-labelledby="qa-findings-title">
-          <h2 id="qa-findings-title">Hallazgos de cobertura</h2>
-          <ul class="findings" id="qa-findings"></ul>
+        <section class="card" aria-labelledby="qa-trend-title">
+          <div class="card-head">
+            <h2 id="qa-trend-title">Tendencia</h2>
+            <span class="run-meta">últimas ejecuciones publicadas</span>
+          </div>
+          <div id="qa-trend"></div>
         </section>
       </div>
 
       <section class="card" aria-labelledby="qa-stories-title">
-        <h2 id="qa-stories-title">Historias</h2>
+        <div class="card-head">
+          <h2 id="qa-stories-title">Historias y casos de prueba</h2>
+          <span class="run-meta"
+            >propuesta de casos, qué se automatiza, subtareas de Jira, evidencia y bugs</span
+          >
+        </div>
+        <form class="filters" id="qa-filters" role="search" aria-label="Filtrar historias">
+          <label class="field grow">
+            <span>Buscar</span>
+            <input
+              type="search"
+              name="q"
+              id="qa-q"
+              placeholder="Clave, historia o escenario"
+              autocomplete="off"
+            />
+          </label>
+          <label class="field">
+            <span>Riesgo</span>
+            <select name="risk" id="qa-risk">
+              <option value="">Todos</option>
+              <option value="high">Alto</option>
+              <option value="medium">Medio</option>
+              <option value="low">Bajo</option>
+            </select>
+          </label>
+          <label class="field">
+            <span>Estado</span>
+            <select name="state" id="qa-state">
+              <option value="">Todas</option>
+              <option value="failing">Con fallos o bugs</option>
+              <option value="manual">Con manuales pendientes</option>
+              <option value="not-run">Sin ejecutar</option>
+            </select>
+          </label>
+        </form>
         <div class="table-wrap">
           <table class="history">
             <thead>
@@ -212,9 +227,9 @@
                 <th scope="col">Historia</th>
                 <th scope="col">Riesgo</th>
                 <th scope="col">Criterios</th>
+                <th scope="col">Casos</th>
                 <th scope="col">Automatizado</th>
                 <th scope="col">Riesgo mitigado</th>
-                <th scope="col">Tipos</th>
                 <th scope="col">Último resultado</th>
                 <th scope="col">Acciones</th>
               </tr>
@@ -225,34 +240,118 @@
         <p class="empty hidden" id="qa-empty"></p>
       </section>
 
-      <section class="card" aria-labelledby="qa-gen-title">
-        <h2 id="qa-gen-title">Generar pruebas desde Jira con IA</h2>
-        <p class="hint">
-          Lee las historias, diseña los casos en Gherkin con sus tags y riesgo, implementa los pasos con los
-          agentes de Playwright (y k6 si hay @perf), los ejecuta y abre un pull request en el repo de pruebas.
-        </p>
-        <form id="qa-gen-form" class="run-form" novalidate>
-          <label class="field grow">
-            <span>Claves de Jira</span>
-            <input
-              name="keys"
-              id="qa-gen-keys"
-              type="text"
-              placeholder="SCRUM-11 SCRUM-12"
-              autocomplete="off"
-              required
-            />
-          </label>
-          <label class="field grow">
-            <span>Tipos <small>(vacío = los de las etiquetas qa-* de la historia)</small></span>
-            <input name="types" id="qa-gen-types" type="text" placeholder="ui,api,a11y" autocomplete="off" />
-          </label>
-          <div class="field actions">
-            <button type="submit" class="btn primary" id="qa-gen-btn">Generar pruebas</button>
+      <h2 class="qa-section" id="qa-quality-title">Diseño y riesgo</h2>
+      <div class="qa-grid three">
+        <section class="card" aria-labelledby="qa-risk-title">
+          <div class="card-head">
+            <h3 id="qa-risk-title">Mapa de riesgo</h3>
+            <span class="run-meta">escenarios por impacto y probabilidad</span>
           </div>
-        </form>
-        <p class="notice hidden" id="qa-gen-msg" role="status"></p>
-      </section>
+          <div id="qa-heatmap"></div>
+        </section>
+        <section class="card" aria-labelledby="qa-tech-title">
+          <div class="card-head">
+            <h3 id="qa-tech-title">Técnicas ISTQB</h3>
+            <span class="run-meta">casos por técnica de diseño</span>
+          </div>
+          <div id="qa-techniques"></div>
+        </section>
+        <section class="card" aria-labelledby="qa-findings-title">
+          <h3 id="qa-findings-title">Hallazgos de cobertura</h3>
+          <ul class="findings" id="qa-findings"></ul>
+        </section>
+      </div>
+
+      <h2 class="qa-section" id="qa-actions-title">Ejecutar o generar</h2>
+      <div class="qa-grid">
+        <section class="card" aria-labelledby="qa-run-title">
+          <h3 id="qa-run-title">Ejecutar pruebas</h3>
+          <p class="hint">
+            Corre las pruebas en el ambiente elegido, actualiza las subtareas [Caso] y abre bugs si algo
+            falla.
+          </p>
+          <form id="qa-run-form" class="run-form" novalidate>
+            <label class="field">
+              <span>Ambiente</span>
+              <select name="env" id="qa-env"></select>
+            </label>
+            <label class="field">
+              <span>Tipo de prueba</span>
+              <select name="projects" id="qa-projects"></select>
+            </label>
+            <label class="field grow">
+              <span>Filtro <small>(historia, tag o riesgo)</small></span>
+              <input
+                name="grep"
+                id="qa-grep"
+                type="text"
+                placeholder="@SCRUM-8 o @smoke"
+                autocomplete="off"
+              />
+            </label>
+            <label class="field grow">
+              <span>URL de la app <small>(opcional)</small></span>
+              <input
+                name="baseUrl"
+                id="qa-base-url"
+                type="url"
+                placeholder="https://pr-123.mi-app.dev"
+                autocomplete="off"
+              />
+            </label>
+            <div class="field actions">
+              <button type="submit" class="btn primary" id="qa-run-btn">Ejecutar pruebas</button>
+            </div>
+          </form>
+          <div class="chips" id="qa-chips" aria-label="Filtros rápidos"></div>
+          <p class="notice hidden" id="qa-msg" role="status"></p>
+        </section>
+
+        <section class="card" aria-labelledby="qa-gen-title">
+          <h3 id="qa-gen-title">Agente QA desde Jira</h3>
+          <p class="hint">
+            Lo mismo que hacen las reglas de Jira al cambiar de estado. <b>Diseño</b>: analiza la historia,
+            propone casos positivos, negativos y de borde con técnicas ISTQB y crea las subtareas [Caso].
+            <b>Automatización</b>: implementa los pasos, ejecuta en el ambiente, sube evidencia, abre bugs y
+            un pull request.
+          </p>
+          <form id="qa-gen-form" class="run-form" novalidate>
+            <label class="field grow">
+              <span>Claves de Jira</span>
+              <input
+                name="keys"
+                id="qa-gen-keys"
+                type="text"
+                placeholder="SCRUM-11 SCRUM-12"
+                autocomplete="off"
+                required
+              />
+            </label>
+            <label class="field">
+              <span>Fase</span>
+              <select name="phase" id="qa-gen-phase"></select>
+            </label>
+            <label class="field">
+              <span>Ambiente</span>
+              <select name="env" id="qa-gen-env"></select>
+            </label>
+            <label class="field grow">
+              <span>Tipos <small>(vacío = los de la historia)</small></span>
+              <input
+                name="types"
+                id="qa-gen-types"
+                type="text"
+                placeholder="ui,api,a11y"
+                autocomplete="off"
+              />
+            </label>
+            <div class="field actions">
+              <button type="submit" class="btn primary" id="qa-gen-btn">Lanzar agente</button>
+            </div>
+          </form>
+          <p class="notice hidden" id="qa-gen-msg" role="status"></p>
+        </section>
+      </div>
 
       <section class="card" aria-labelledby="qa-history-title">
         <h2 id="qa-history-title">Ejecuciones recientes</h2>
@@ -264,8 +363,10 @@
                 <th scope="col">Ambiente</th>
                 <th scope="col">Alcance</th>
                 <th scope="col">Resultados</th>
+                <th scope="col" class="num">Éxito</th>
                 <th scope="col" class="num">Inestables</th>
                 <th scope="col" class="num">Riesgo cubierto</th>
+                <th scope="col" class="num">Bugs</th>
                 <th scope="col">Enlace</th>
               </tr>
             </thead>
