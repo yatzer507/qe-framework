@@ -8,9 +8,11 @@ import { scanA11y, summarize } from '../../src/utils/a11y';
  * Las conocidas de la app de demo se listan en KNOWN_ISSUES con su motivo; quítalas cuando se corrijan.
  */
 const BLOCKING = new Set(['critical', 'serious']);
+// Lista vacía a propósito: se llena solo cuando la app de demo tenga violaciones conocidas.
 const KNOWN_ISSUES: string[] = [];
 
 async function expectNoBlockingViolations(violations: Awaited<ReturnType<typeof scanA11y>>) {
+  // eslint-disable-next-line sonarjs/no-empty-collection -- KNOWN_ISSUES vacía a propósito (ver arriba)
   const blocking = violations.filter((v) => BLOCKING.has(v.impact ?? '') && !KNOWN_ISSUES.includes(v.id));
   expect(summarize(blocking), 'Violaciones de accesibilidad bloqueantes').toEqual([]);
 }

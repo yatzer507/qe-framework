@@ -2,7 +2,7 @@
 
 Base lista para el paso 3. Requiere [k6](https://grafana.com/docs/k6/latest/set-up/install-k6/) instalado (no es un paquete de npm).
 
-```
+```text
 k6/
 ├── config/      # perfiles de carga (smoke, load, stress, spike, soak), umbrales y entornos
 ├── lib/         # validaciones y utilidades compartidas

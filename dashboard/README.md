@@ -8,7 +8,7 @@ La misma página funciona de dos formas:
 
 | Modo           | Dónde corren las pruebas | Cómo se abre                                   | Historial                          |
 | -------------- | ------------------------ | ---------------------------------------------- | ---------------------------------- |
-| **Local**      | En tu máquina            | `npm run dashboard` → http://localhost:4173    | `dashboard-data/` (no se versiona) |
+| **Local**      | En tu máquina            | `npm run dashboard` → <http://localhost:4173>  | `dashboard-data/` (no se versiona) |
 | **Cloudflare** | En GitHub Actions        | `https://qe-dashboard.<tu-cuenta>.workers.dev` | rama `dashboard-data` del repo     |
 
 La página detecta sola el modo según quién la sirve.
@@ -34,7 +34,7 @@ npm run dashboard             # http://localhost:4173
 
 Un Worker de Cloudflare (`dashboard/cloudflare/`) sirve la página y una pequeña API:
 
-```
+```text
 navegador ──► Worker (Cloudflare) ──► API de GitHub: lanza el workflow Dashboard
                     │                         │
                     │                         ▼
@@ -78,7 +78,7 @@ Para otro repo o nombre de Worker, cambia `vars` y `name` en `dashboard/cloudfla
 
 ## Cómo está hecho
 
-```
+```text
 dashboard/
 ├── public/              # la página (HTML, CSS y JS sin build; es lo que se publica en Pages)
 │   └── js/
@@ -98,10 +98,22 @@ opciones de `suite` en `dashboard.yml` si se quiere lanzar desde GitHub).
 
 ## Pestaña "Historias de Jira"
 
-Lee `qa/coverage.json`, `qa/results.json` y `qa/history.json` de la rama `dashboard-data` del repo de pruebas
-(`TESTS_REPO` en `wrangler.jsonc`, hoy `yatzer507/qalidai-tests`). Muestra cobertura por criterio de aceptación, mapa de riesgo
-(impacto x probabilidad), riesgo mitigado por la última ejecución, escenarios manuales vs automatizados, hallazgos de cobertura
-y el historial con pruebas inestables. Desde ahí se lanza el CI de ese repo (`ci.yml`) por ambiente, tipo de prueba, historia o tag,
-y la generación de pruebas con IA (`generate-from-jira.yml`).
+Lee `qa/coverage.json`, `qa/results.json`, `qa/jira.json` y `qa/history.json` de la rama `dashboard-data` del repo de pruebas
+(`TESTS_REPO` en `wrangler.jsonc`, hoy `yatzer507/qalidai-tests`). Está ordenada para responder primero "¿qué hago ahora?":
 
-En modo local (`npm run dashboard`) la pestaña lee `../qalidai-tests/reports/coverage` (o `QA_REPO_DIR`) y no lanza ejecuciones.
+1. **Indicadores**: cobertura de criterios, casos propuestos (positivos, negativos y de borde), % automatizado, tasa de éxito,
+   riesgo mitigado, bugs abiertos, manuales pendientes y trazabilidad con Jira (casos con subtarea y con evidencia).
+2. **Qué atender ahora**: una línea por historia con fallos, bugs, inestables, manuales por ejecutar, tipos pedidos sin pruebas,
+   historias sin casos de borde y casos sin subtarea `[Caso]`. Un clic lleva a la historia.
+3. **Tendencia**: éxito, riesgo cubierto e inestables de las últimas ejecuciones.
+4. **Historias y casos de prueba**: buscador y filtros (riesgo, con fallos, con manuales pendientes, sin ejecutar). Cada historia
+   despliega sus casos propuestos con subtarea de Jira, criterios, tipo de caso, técnica ISTQB, tipo de prueba, automatizado o
+   manual (y su estado en Jira), riesgo, resultado, bug y evidencia adjunta; y debajo sus criterios de aceptación.
+5. **Diseño y riesgo**: mapa de riesgo (impacto x probabilidad), uso de técnicas ISTQB y hallazgos de cobertura.
+6. **Ejecutar o generar**: lanza el CI de ese repo (`ci.yml`) por ambiente, tipo, historia o tag, y el **agente QA**
+   (`generate-from-jira.yml`) en fase de diseño o automatización, igual que lo hacen las reglas de Jira al cambiar de estado.
+7. **Ejecuciones recientes** con éxito, inestables, riesgo cubierto y bugs.
+
+La lógica de datos está en `public/js/qa-model.js` (funciones puras) y tiene pruebas unitarias: `npm run test:dashboard`.
+
+En modo local (`npm run dashboard`) la pestaña lee `../qalidai-tests/reports/coverage` y `reports/jira` (o `QA_REPO_DIR`) y no lanza ejecuciones.

@@ -787,3 +787,174 @@ dialog::backdrop {
 .nowrap {
   white-space: nowrap;
 }
+
+/* ---------- Historias de Jira (rediseño) ---------- */
+.qa-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 4px 0 16px;
+}
+.qa-title {
+  margin: 0;
+  font-size: 20px;
+}
+.qa-head p {
+  margin: 4px 0 0;
+}
+.qa-jump {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.qa-jump a {
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  font-size: 13px;
+  text-decoration: none;
+}
+.qa-section {
+  margin: 24px 0 8px;
+  font-size: 16px;
+}
+.qa-grid {
+  margin-bottom: 16px;
+}
+.qa-grid.three {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr);
+}
+@media (max-width: 1100px) {
+  .qa-grid.three {
+    grid-template-columns: 1fr;
+  }
+}
+.card h3 {
+  margin: 0 0 8px;
+  font-size: 15px;
+}
+#qa-filters {
+  margin: 8px 0 12px;
+  align-items: end;
+}
+.kinds {
+  display: inline-flex;
+  gap: 4px;
+}
+.kinds span,
+.kind {
+  display: inline-block;
+  min-width: 24px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+}
+.k-pos {
+  background: #e3f6e6;
+  color: var(--good-ink);
+}
+.k-neg {
+  background: #fde7e7;
+  color: var(--critical-ink);
+}
+.k-edge {
+  background: #fff3d6;
+  color: #8a5a00;
+}
+.bad-ink {
+  color: var(--critical-ink);
+}
+.linkish {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: underline;
+}
+.linkish:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+.trend {
+  width: 100%;
+  height: auto;
+  max-height: 200px;
+}
+.trend .grid-line {
+  stroke: var(--grid);
+}
+.trend text {
+  fill: var(--text-2);
+  font-size: 11px;
+}
+.hbars {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.hbars li {
+  display: grid;
+  grid-template-columns: minmax(0, 11em) 1fr 2.5em;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.hb-track {
+  height: 8px;
+  border-radius: 4px;
+  background: var(--grid);
+  overflow: hidden;
+}
+.hb-track i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+.hb-n {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.detail-block h3 {
+  margin: 12px 0 6px;
+}
+.cases-table td {
+  vertical-align: top;
+}
+@media (prefers-color-scheme: dark) {
+  .k-pos {
+    background: rgba(10, 172, 35, 0.18);
+  }
+  .k-neg {
+    background: rgba(220, 60, 61, 0.2);
+  }
+  .k-edge {
+    background: rgba(251, 179, 21, 0.2);
+    color: #f5c45c;
+  }
+}
+#qa-kpis {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+@media (max-width: 860px) {
+  #qa-kpis {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+.cases-table td:first-child,
+.cases-table td:nth-child(10),
+.cases-table td:last-child {
+  white-space: nowrap;
+}
+.links .btn.ghost {
+  border-color: var(--border);
+}

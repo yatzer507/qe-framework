@@ -93,10 +93,10 @@ jobs:
           # Reintentos: otra ejecución puede haber publicado al mismo tiempo
           for attempt in 1 2 3 4 5; do
             rm -rf site
-            if git ls-remote --exit-code --heads "$remote" ${DATA_BRANCH} > /dev/null; then
-              git clone --quiet --depth 1 --branch ${DATA_BRANCH} "$remote" site
+            if git ls-remote --exit-code --heads "$remote" "${DATA_BRANCH}" > /dev/null; then
+              git clone --quiet --depth 1 --branch "${DATA_BRANCH}" "$remote" site
             else
-              git init --quiet -b ${DATA_BRANCH} site
+              git init --quiet -b "${DATA_BRANCH}" site
               git -C site remote add origin "$remote"
             fi
             node dashboard/scripts/ci.js publish site
@@ -104,7 +104,7 @@ jobs:
             git -C site config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git -C site add -A
             git -C site commit --quiet -m "dashboard: ejecución ${GITHUB_RUN_ID} (${INPUT_SUITE})"
-            if git -C site push --quiet origin ${DATA_BRANCH}; then
+            if git -C site push --quiet origin "${DATA_BRANCH}"; then
               echo "### Dashboard" >> "$GITHUB_STEP_SUMMARY"
               echo "Resultados publicados en la rama ${DATA_BRANCH}; se ven en el dashboard de Cloudflare." >> "$GITHUB_STEP_SUMMARY"
               exit 0
@@ -126,4 +126,6 @@ jobs:
 
       - name: Resultado
         if: ${{ !cancelled() }}
-        run: exit ${{ steps.tests.outputs.exit_code || 1 }}
+        env:
+          EXIT_CODE: ${{ steps.tests.outputs.exit_code || 1 }}
+        run: exit "$EXIT_CODE"

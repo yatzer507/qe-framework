@@ -1,16 +1,29 @@
 /**
- * Vista "Historias de Jira": cobertura, riesgo y resultados del repo de pruebas generado desde Jira (qalidai-tests).
- * Lee qa/coverage.json, qa/results.json y qa/history.json (publicados por el CI de ese repo en su rama dashboard-data)
- * y lanza ejecuciones o generación de pruebas con IA a través del backend (Worker o servidor local).
+ * Vista "Historias de Jira": calidad por historia del repo de pruebas generado desde Jira (qalidai-tests).
+ * Lee qa/coverage.json, qa/results.json, qa/jira.json y qa/history.json (rama dashboard-data de ese repo):
+ * casos propuestos (positivos, negativos y de borde con su técnica ISTQB), cuáles se automatizan, su subtarea [Caso]
+ * en Jira, el último resultado, la evidencia y los bugs. Lanza ejecuciones y el agente QA a través del backend.
  */
 import { escapeHtml } from './chart.js';
 import {
   QA_ENVIRONMENTS,
+  QA_PHASES,
   QA_PROJECTS,
   QA_QUICK_FILTERS,
   normalizeGenerate,
   normalizeQaRun,
 } from './qa-catalog.js';
+import {
+  KIND_LABEL,
+  TECHNIQUE_LABEL,
+  attentionItems,
+  groupAttention,
+  buildStories,
+  caseStats,
+  filterStories,
+  techniqueUsage,
+  trendSeries,
+} from './qa-model.js';
 
 const $ = (id) => document.getElementById(id);
 const RISK_LABEL = { high: 'Alto', medium: 'Medio', low: 'Bajo' };
@@ -24,12 +37,12 @@ const RESULT = {
 };
 
 let ctx;
-let state = { coverage: null, results: null, history: [], config: null };
+let state = { coverage: null, results: null, jira: null, history: [], config: null, stories: [] };
 const open = new Set();
 
 async function getJson(url) {
-  const res = await fetch(url, { cache: 'no-store' });
-  if (!res.ok) return null;
+  const res = await fetch(url, { cache: 'no-store' }).catch(() => null);
+  if (!res?.ok) return null;
   return res.json().catch(() => null);
 }
 
@@ -45,10 +58,13 @@ async function post(url, body) {
   return data;
 }
 
+const opt = (v, l) => `<option value="${escapeHtml(v)}">${escapeHtml(l)}</option>`;
+
 export async function initQa(context) {
   ctx = context;
-  const opt = (v, l) => `<option value="${escapeHtml(v)}">${escapeHtml(l)}</option>`;
   $('qa-env').innerHTML = QA_ENVIRONMENTS.map((e) => opt(e, e)).join('');
+  $('qa-gen-env').innerHTML = QA_ENVIRONMENTS.map((e) => opt(e, e)).join('');
+  $('qa-gen-phase').innerHTML = QA_PHASES.map((p) => opt(p.id, p.label)).join('');
   $('qa-projects').innerHTML = QA_PROJECTS.map((p) => opt(p.id, p.label)).join('');
   $('qa-chips').innerHTML = QA_QUICK_FILTERS.map(
     (f) =>
@@ -64,20 +80,35 @@ export async function initQa(context) {
   });
   $('qa-gen-form').addEventListener('submit', onGenerate);
   $('qa-stories').addEventListener('click', onStoryClick);
+  $('qa-attention').addEventListener('click', onStoryClick);
+  $('qa-filters').addEventListener('input', renderStories);
+  $('qa-filters').addEventListener('submit', (e) => e.preventDefault());
   await refreshQa();
 }
 
 export async function refreshQa() {
-  const [config, coverage, results, history] = await Promise.all([
+  const [config, coverage, results, jira, history] = await Promise.all([
     getJson('api/qa/config'),
     getJson('qa/coverage.json'),
     getJson('qa/results.json'),
+    getJson('qa/jira.json'),
     getJson('qa/history.json'),
   ]);
-  state = { config, coverage, results, history: history || [] };
-  $('qa-repo').innerHTML = config?.repo
+  state = {
+    config,
+    coverage,
+    results,
+    jira,
+    history: history || [],
+    stories: buildStories(coverage, results, jira),
+  };
+  const repo = config?.repo
     ? `Repo de pruebas: <a href="https://github.com/${escapeHtml(config.repo)}" target="_blank" rel="noopener">${escapeHtml(config.repo)}</a>`
     : '';
+  const synced = jira?.generatedAt
+    ? ` · Jira sincronizado ${escapeHtml(new Date(jira.generatedAt).toLocaleString('es'))}`
+    : '';
+  $('qa-repo').innerHTML = repo + synced;
   render();
 }
 
@@ -89,6 +120,23 @@ function message(id, text, isError = false, html = false) {
   else el.textContent = text;
 }
 
+function canLaunch(msgId, what) {
+  if (!state.config?.canRun) {
+    message(
+      msgId,
+      state.config?.reason || 'Este backend no puede lanzar acciones del repo de pruebas.',
+      true,
+    );
+    return false;
+  }
+  if (ctx.needsKey() && !ctx.getKey()) {
+    ctx.openKeyDialog();
+    message(msgId, `Escribe la clave del dashboard para ${what}.`, true);
+    return false;
+  }
+  return true;
+}
+
 async function run(form) {
   let req;
   try {
@@ -96,23 +144,13 @@ async function run(form) {
   } catch (err) {
     return message('qa-msg', err.message, true);
   }
-  if (!state.config?.canRun) {
-    return message(
-      'qa-msg',
-      state.config?.reason || 'Este backend no puede lanzar ejecuciones del repo de pruebas.',
-      true,
-    );
-  }
-  if (ctx.needsKey() && !ctx.getKey()) {
-    ctx.openKeyDialog();
-    return message('qa-msg', 'Escribe la clave del dashboard para lanzar ejecuciones.', true);
-  }
+  if (!canLaunch('qa-msg', 'lanzar ejecuciones')) return;
   $('qa-run-btn').disabled = true;
   try {
     const out = await post('api/qa/runs', req);
     message(
       'qa-msg',
-      `Ejecución enviada (${escapeHtml(req.env)}${req.grep ? ` · ${escapeHtml(req.grep)}` : ''}). <a href="${escapeHtml(out.url)}" target="_blank" rel="noopener">Ver en GitHub Actions</a>. La cobertura y Jira se actualizan al terminar.`,
+      `Ejecución enviada (${escapeHtml(req.env)}${req.grep ? ` · ${escapeHtml(req.grep)}` : ''}). <a href="${escapeHtml(out.url)}" target="_blank" rel="noopener">Ver en GitHub Actions</a>. Las subtareas, la evidencia y este tablero se actualizan al terminar.`,
       false,
       true,
     );
@@ -131,18 +169,17 @@ async function onGenerate(e) {
   } catch (err) {
     return message('qa-gen-msg', err.message, true);
   }
-  if (!state.config?.canRun)
-    return message('qa-gen-msg', state.config?.reason || 'No disponible en este backend.', true);
-  if (ctx.needsKey() && !ctx.getKey()) {
-    ctx.openKeyDialog();
-    return message('qa-gen-msg', 'Escribe la clave del dashboard para lanzar la generación.', true);
-  }
+  if (!canLaunch('qa-gen-msg', 'lanzar el agente')) return;
   $('qa-gen-btn').disabled = true;
   try {
     const out = await post('api/qa/generate', req);
+    const what =
+      req.phase === 'automatizacion'
+        ? 'implementa, ejecuta en ' + escapeHtml(req.env) + ', sube evidencia y abre bugs'
+        : 'diseña los casos y crea las subtareas [Caso]';
     message(
       'qa-gen-msg',
-      `Generación en curso para ${escapeHtml(req.keys)}. Al terminar se abre un pull request en el repo de pruebas. <a href="${escapeHtml(out.url)}" target="_blank" rel="noopener">Seguir en GitHub Actions</a>.`,
+      `Agente en marcha para ${escapeHtml(req.keys)}: ${what}. <a href="${escapeHtml(out.url)}" target="_blank" rel="noopener">Seguir en GitHub Actions</a>.`,
       false,
       true,
     );
@@ -157,85 +194,115 @@ function onStoryClick(e) {
   const btn = e.target.closest('button[data-action]');
   if (!btn) return;
   const key = btn.dataset.key;
-  if (btn.dataset.action === 'toggle') {
-    if (open.has(key)) open.delete(key);
+  const action = btn.dataset.action;
+  if (action === 'toggle' || action === 'focus') {
+    if (action === 'focus') {
+      open.add(key);
+      $('qa-q').value = key;
+    } else if (open.has(key)) open.delete(key);
     else open.add(key);
     renderStories();
-  } else if (btn.dataset.action === 'run') {
-    run({
-      env: $('qa-env').value,
-      projects: 'all',
-      grep: `@${key}(?![0-9])`,
-      baseUrl: $('qa-base-url').value,
-    });
-  } else if (btn.dataset.action === 'smoke') {
-    run({
-      env: $('qa-env').value,
-      projects: 'all',
-      grep: `(?=.*@${key}(?![0-9]))(?=.*@smoke)`,
-      baseUrl: $('qa-base-url').value,
-    });
+    if (action === 'focus') $('qa-stories-title').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    return;
   }
+  const grep = action === 'smoke' ? `(?=.*@${key}(?![0-9]))(?=.*@smoke)` : `@${key}(?![0-9])`;
+  if (action === 'design' || action === 'automate') {
+    $('qa-gen-keys').value = key;
+    $('qa-gen-phase').value = action === 'design' ? 'diseno' : 'automatizacion';
+    $('qa-actions-title').scrollIntoView({ behavior: 'smooth', block: 'start' });
+    $('qa-gen-keys').focus();
+    return;
+  }
+  run({ env: $('qa-env').value, projects: 'all', grep, baseUrl: $('qa-base-url').value });
 }
 
 // ---------------------------------------------------------------- render
 
 function render() {
-  if (!state.coverage) {
-    $('qa-kpis').innerHTML = '';
-    $('qa-heatmap').innerHTML = '';
-    $('qa-findings').innerHTML = '';
-    $('qa-stories').innerHTML = '';
-    $('qa-history').innerHTML = '';
-    $('qa-empty').classList.remove('hidden');
+  const empty = !state.coverage;
+  $('qa-empty').classList.toggle('hidden', !empty);
+  if (empty) {
+    for (const id of [
+      'qa-kpis',
+      'qa-heatmap',
+      'qa-findings',
+      'qa-stories',
+      'qa-history',
+      'qa-attention',
+      'qa-trend',
+      'qa-techniques',
+    ])
+      $(id).innerHTML = '';
     $('qa-empty').textContent =
-      'Todavía no hay datos de cobertura. Se publican cuando el CI del repo de pruebas corre en main o se lanza desde aquí.';
+      'Todavía no hay datos. Se publican cuando el CI del repo de pruebas corre en main, o al lanzar el agente desde aquí.';
     return;
   }
-  $('qa-empty').classList.add('hidden');
   renderKpis();
-  renderHeatmap();
-  renderFindings();
+  renderAttention();
+  renderTrend();
   renderStories();
+  renderHeatmap();
+  renderTechniques();
+  renderFindings();
   renderHistory();
 }
 
+const tone = (pct) => (pct >= 95 ? 'tone-good' : pct >= 80 ? 'tone-warn' : 'tone-bad');
+
 function renderKpis() {
   const t = state.coverage.totals;
+  const all = caseStats(state.stories.flatMap((s) => s.cases));
   const results = state.results?.stories || [];
   const mitigated = results.length
     ? Math.round((results.reduce((n, s) => n + s.riskMitigatedPct, 0) / results.length) * 10) / 10
     : null;
   const tiles = [
-    { label: 'Historias', value: t.stories, sub: `${t.acTotal} criterios de aceptación` },
     {
       label: 'Cobertura de criterios',
       value: `${t.coveragePct} %`,
-      sub: `${t.acCovered}/${t.acTotal} con escenarios`,
+      sub: `${t.acCovered}/${t.acTotal} criterios · ${t.stories} historias`,
       tone: tone(t.coveragePct),
     },
     {
-      label: 'Criterios automatizados',
-      value: `${t.automationPct} %`,
-      sub: `${t.automatedCases} casos automatizados`,
-      tone: tone(t.automationPct),
+      label: 'Casos propuestos',
+      value: all.total,
+      sub: `${all.positivo} positivos · ${all.negativo} negativos · ${all.borde} borde`,
     },
     {
-      label: 'Riesgo cubierto',
-      value: `${t.riskCoveredPct} %`,
-      sub: `automatizado ${t.riskAutomatedPct} %`,
-      tone: tone(t.riskCoveredPct),
+      label: 'Automatizados',
+      value: all.total ? `${Math.round((all.automated / all.total) * 100)} %` : '—',
+      sub: `${all.automated} automáticos · ${all.manual} manuales`,
+      tone: all.total ? tone((all.automated / all.total) * 100) : '',
+    },
+    {
+      label: 'Tasa de éxito',
+      value: all.passRate === null ? '—' : `${all.passRate} %`,
+      sub: all.executed ? `${all.passed}/${all.executed} casos ejecutados` : 'sin ejecuciones',
+      tone: all.passRate === null ? '' : tone(all.passRate),
     },
     {
       label: 'Riesgo mitigado',
       value: mitigated === null ? '—' : `${mitigated} %`,
-      sub: state.results ? `última ejecución en ${state.results.environment}` : 'sin ejecuciones',
+      sub: `riesgo cubierto ${t.riskCoveredPct} %`,
       tone: mitigated === null ? '' : tone(mitigated),
     },
     {
-      label: 'Escenarios',
-      value: `${t.automatedScenarios} / ${t.manualScenarios}`,
-      sub: `automatizados / manuales · ${t.happy} happy, ${t.unhappy} unhappy`,
+      label: 'Bugs abiertos',
+      value: all.bugs,
+      sub: all.failed ? `${all.failed} caso(s) fallando` : 'sin fallos',
+      tone: all.bugs ? 'tone-bad' : 'tone-good',
+    },
+    {
+      label: 'Manuales pendientes',
+      value: all.manual - all.manualDone,
+      sub: `${all.manualDone}/${all.manual} ejecutados en Jira`,
+      tone: all.manual > all.manualDone ? 'tone-warn' : 'tone-good',
+    },
+    {
+      label: 'Trazabilidad Jira',
+      value: all.total ? `${Math.round((all.inJira / all.total) * 100)} %` : '—',
+      sub: `${all.inJira} casos con subtarea · ${all.withEvidence} con evidencia`,
+      tone: all.total ? tone((all.inJira / all.total) * 100) : '',
     },
   ];
   $('qa-kpis').innerHTML = tiles
@@ -246,7 +313,170 @@ function renderKpis() {
     .join('');
 }
 
-const tone = (pct) => (pct >= 95 ? 'tone-good' : pct >= 80 ? 'tone-warn' : 'tone-bad');
+function renderAttention() {
+  const items = groupAttention(attentionItems(state.stories)).slice(0, 8);
+  const cls = { bad: 'bad', warn: 'warn', info: '' };
+  const label = { bad: 'Urgente', warn: 'Revisar', info: 'Mejora' };
+  $('qa-attention').innerHTML = items.length
+    ? items
+        .map(
+          (i) =>
+            `<li><span class="tag ${cls[i.level]}">${label[i.level]}</span> <button type="button" class="linkish" data-action="focus" data-key="${escapeHtml(i.key)}">${escapeHtml(i.key)}</button> ${escapeHtml(i.texts.join(' · '))}</li>`,
+        )
+        .join('')
+    : '<li class="ok"><span class="tag good">OK</span> Nada pendiente: todo ejecutado, sin bugs ni huecos.</li>';
+}
+
+/** Gráfico de líneas simple (SVG) para porcentajes 0-100. */
+function renderTrend() {
+  const points = trendSeries(state.history);
+  if (points.length < 2) {
+    $('qa-trend').innerHTML =
+      '<p class="run-meta">La tendencia aparece a partir de dos ejecuciones publicadas.</p>';
+    return;
+  }
+  const series = [
+    { key: 'passRate', label: 'Éxito', color: 'var(--good)' },
+    { key: 'riskCovered', label: 'Riesgo cubierto', color: 'var(--accent)' },
+    { key: 'flakyRate', label: 'Inestables', color: 'var(--warning)' },
+  ];
+  const w = 520;
+  const h = 160;
+  const pad = 28;
+  const x = (i) => pad + (i * (w - pad - 8)) / (points.length - 1);
+  const y = (v) => h - pad - (v / 100) * (h - pad - 8);
+  const grid = [0, 50, 100]
+    .map(
+      (v) =>
+        `<line x1="${pad}" x2="${w - 8}" y1="${y(v)}" y2="${y(v)}" class="grid-line"/><text x="${pad - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>`,
+    )
+    .join('');
+  const lines = series
+    .map((s) => {
+      const pts = points
+        .map((p, i) => (p[s.key] === null ? null : `${x(i).toFixed(1)},${y(p[s.key]).toFixed(1)}`))
+        .filter(Boolean);
+      return pts.length
+        ? `<polyline fill="none" stroke="${s.color}" stroke-width="2" points="${pts.join(' ')}"><title>${escapeHtml(s.label)}</title></polyline>`
+        : '';
+    })
+    .join('');
+  const last = points.at(-1);
+  const summary = series
+    .map((s) => `${s.label}: ${last[s.key] === null ? 'sin dato' : `${last[s.key]} %`}`)
+    .join(', ');
+  $('qa-trend').innerHTML =
+    `<svg class="trend" viewBox="0 0 ${w} ${h}" role="img" aria-label="Tendencia de las últimas ${points.length} ejecuciones. Última: ${escapeHtml(summary)}">${grid}${lines}</svg>
+    <div class="legend">${series.map((s) => `<span><i class="swatch" style="background:${s.color}"></i>${escapeHtml(s.label)}${last[s.key] === null ? '' : ` ${last[s.key]} %`}</span>`).join('')}</div>`;
+}
+
+function resultBadge(status) {
+  const r = RESULT[status] || RESULT['not-run'];
+  return `<span class="status ${r.cls}"><span class="dot" aria-hidden="true">${r.icon}</span>${r.label}</span>`;
+}
+
+function bar(pct) {
+  return `<span class="nowrap"><span class="bar" aria-hidden="true"><i style="width:${Math.min(100, pct)}%"></i></span> ${pct} %</span>`;
+}
+
+const link = (url, text) =>
+  url
+    ? `<a href="${escapeHtml(url)}" target="_blank" rel="noopener">${escapeHtml(text)}</a>`
+    : escapeHtml(text);
+
+function storyStatus(s) {
+  if (s.stats.failed) return 'failed';
+  if (s.stats.flaky) return 'flaky';
+  return s.result?.status || (s.stats.executed ? 'passed' : 'not-run');
+}
+
+function renderStories() {
+  const filters = Object.fromEntries(new FormData($('qa-filters')));
+  const list = filterStories(state.stories, filters);
+  if (!list.length) {
+    $('qa-stories').innerHTML =
+      '<tr><td colspan="8" class="run-meta">Ninguna historia coincide con el filtro.</td></tr>';
+    return;
+  }
+  $('qa-stories').innerHTML = list
+    .map((s) => {
+      const m = s.metrics;
+      const st = s.stats;
+      const isOpen = open.has(s.key);
+      const k = escapeHtml(s.key);
+      const row = `<tr>
+        <td><div class="run-title">${link(s.url, s.key)} ${escapeHtml(s.summary)}</div>
+          <div class="run-meta">${s.technical ? 'Historia técnica · ' : ''}${escapeHtml(s.priority || '')}
+          ${s.typesCovered.map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join(' ')}${s.missingTypes.map((t) => `<span class="tag bad" title="Pedido en Jira sin escenarios">${escapeHtml(t)}</span>`).join(' ')}
+          <button type="button" class="expand" data-action="toggle" data-key="${k}" aria-expanded="${isOpen}">${isOpen ? 'Ocultar casos' : `Ver ${st.total} casos`}</button></div></td>
+        <td><span class="tag risk-${s.risk.level}">${RISK_LABEL[s.risk.level]} · ${s.risk.score}</span></td>
+        <td>${bar(m.coveragePct)}<div class="run-meta">${m.acCovered}/${m.acTotal}</div></td>
+        <td><span class="kinds" title="Positivos, negativos y de borde"><span class="k-pos">${st.positivo}</span><span class="k-neg">${st.negativo}</span><span class="k-edge">${st.borde}</span></span>
+          <div class="run-meta">${st.inJira}/${st.total} en Jira${st.bugs ? ` · <b class="bad-ink">${st.bugs} bug(s)</b>` : ''}</div></td>
+        <td>${bar(st.total ? Math.round((st.automated / st.total) * 100) : 0)}<div class="run-meta">${st.automated} auto · ${st.manual} manual</div></td>
+        <td>${s.result ? bar(s.result.riskMitigatedPct) : '<span class="run-meta">—</span>'}</td>
+        <td>${resultBadge(storyStatus(s))}${st.passRate === null ? '' : `<div class="run-meta">${st.passRate} % éxito</div>`}</td>
+        <td class="links">
+          <button type="button" class="btn small" data-action="run" data-key="${k}">Ejecutar</button>
+          <button type="button" class="btn small ghost" data-action="smoke" data-key="${k}">Smoke</button>
+          <button type="button" class="btn small ghost" data-action="${st.total ? 'automate' : 'design'}" data-key="${k}" title="Lanzar el agente QA para esta historia">Agente</button>
+        </td>
+      </tr>`;
+      return isOpen ? `${row}<tr class="detail"><td colspan="8">${storyDetail(s)}</td></tr>` : row;
+    })
+    .join('');
+}
+
+function caseRow(c) {
+  const kind = { positivo: 'k-pos', negativo: 'k-neg', borde: 'k-edge' }[c.kind];
+  const manual =
+    c.execution === 'manual'
+      ? `<span class="tag">Manual</span>${c.manualState ? `<div class="run-meta">${escapeHtml(c.manualState)}</div>` : ''}`
+      : '<span class="tag good">Automatizado</span>';
+  const evidence = c.evidences.length
+    ? `<span title="${escapeHtml(c.evidences.join('\n'))}">${c.evidences.length} archivo(s)</span>`
+    : '<span class="run-meta">—</span>';
+  return `<tr>
+    <td>${c.jiraKey ? link(c.jiraUrl, c.jiraKey) : '<span class="run-meta" title="Se crea en la fase de diseño">sin subtarea</span>'}</td>
+    <td>${escapeHtml(c.name)}${c.sharedWith.length ? `<div class="run-meta">compartido con ${c.sharedWith.map(escapeHtml).join(', ')}</div>` : ''}</td>
+    <td>${c.acs.map(escapeHtml).join(', ')}</td>
+    <td><span class="kind ${kind}">${KIND_LABEL[c.kind]}</span></td>
+    <td>${c.techniques.map((t) => `<span class="tag" title="${escapeHtml(TECHNIQUE_LABEL[t] || t)}">${escapeHtml(t)}</span>`).join(' ') || '<span class="run-meta">—</span>'}</td>
+    <td>${c.types.map(escapeHtml).join(', ')}</td>
+    <td>${manual}</td>
+    <td><span class="tag risk-${c.risk}">${RISK_LABEL[c.risk]}</span></td>
+    <td>${resultBadge(c.status)}</td>
+    <td>${c.bug ? link(c.bugUrl, c.bug) : '<span class="run-meta">—</span>'}</td>
+    <td>${evidence}</td>
+  </tr>`;
+}
+
+function storyDetail(story) {
+  const acResult = new Map((story.result?.acceptanceCriteria || []).map((a) => [a.id, a.status]));
+  const cases = story.cases.map(caseRow).join('');
+  const acs = story.acceptanceCriteria
+    .map((ac) => {
+      const n = story.cases.filter((c) => c.acs.some((a) => a === ac.id || a.endsWith(`.${ac.id}`))).length;
+      return `<tr><th scope="row">${escapeHtml(ac.id)}</th><td>${escapeHtml(ac.text)}</td>
+        <td class="num">${n}</td><td><span class="tag risk-${ac.risk}">${RISK_LABEL[ac.risk]}</span></td>
+        <td>${escapeHtml(ac.status)}</td><td>${resultBadge(acResult.get(ac.id) || (ac.status === 'solo-manual' ? 'manual' : 'not-run'))}</td></tr>`;
+    })
+    .join('');
+  const exec = story.jira?.execution
+    ? `<p class="run-meta">Última ejecución en Jira: ${link(
+        story.jira.url
+          ? story.jira.url.slice(0, story.jira.url.lastIndexOf('/') + 1) + story.jira.execution
+          : undefined,
+        story.jira.execution,
+      )} (${escapeHtml(story.jira.environment || '')})</p>`
+    : '';
+  return `<div class="detail-block">
+    <h3>Casos de prueba propuestos</h3>${exec}
+    <div class="table-wrap"><table class="mini-table cases-table"><thead><tr><th>Caso</th><th>Escenario</th><th>Criterios</th><th>Tipo de caso</th><th>Técnica</th><th>Prueba</th><th>Ejecución</th><th>Riesgo</th><th>Resultado</th><th>Bug</th><th>Evidencia</th></tr></thead><tbody>${cases || '<tr><td colspan="11" class="run-meta">Sin casos diseñados: lanza el agente en fase de diseño.</td></tr>'}</tbody></table></div>
+    <h3>Criterios de aceptación</h3>
+    <table class="mini-table ac-table"><thead><tr><th>Criterio</th><th>Texto</th><th class="num">Casos</th><th>Riesgo</th><th>Cobertura</th><th>Resultado</th></tr></thead><tbody>${acs}</tbody></table>
+  </div>`;
+}
 
 function renderHeatmap() {
   const cells = new Map(state.coverage.riskMatrix.map((c) => [`${c.impact}x${c.probability}`, c.scenarios]));
@@ -270,6 +500,19 @@ function renderHeatmap() {
   $('qa-heatmap').innerHTML = html;
 }
 
+function renderTechniques() {
+  const usage = techniqueUsage(state.stories.flatMap((s) => s.cases));
+  const max = Math.max(1, ...usage.map((u) => u.n));
+  $('qa-techniques').innerHTML = usage.length
+    ? `<ul class="hbars">${usage
+        .map(
+          (u) =>
+            `<li><span class="hb-label">${escapeHtml(u.label)}</span><span class="hb-track" aria-hidden="true"><i style="width:${Math.round((u.n / max) * 100)}%"></i></span><span class="hb-n">${u.n}</span></li>`,
+        )
+        .join('')}</ul>`
+    : '<p class="run-meta">Los escenarios aún no tienen tags de técnica (@equivalence, @boundary…).</p>';
+}
+
 function renderFindings() {
   const f = state.coverage.findings;
   $('qa-findings').innerHTML = f.length
@@ -282,82 +525,24 @@ function renderFindings() {
     : '<li class="ok"><span class="tag good">OK</span> Todos los criterios cubiertos y el riesgo es coherente con los tags.</li>';
 }
 
-function resultBadge(status) {
-  const r = RESULT[status] || RESULT['not-run'];
-  return `<span class="status ${r.cls}"><span class="dot" aria-hidden="true">${r.icon}</span>${r.label}</span>`;
-}
-
-function bar(pct) {
-  return `<span class="nowrap"><span class="bar" aria-hidden="true"><i style="width:${Math.min(100, pct)}%"></i></span> ${pct} %</span>`;
-}
-
-function renderStories() {
-  const results = new Map((state.results?.stories || []).map((s) => [s.key, s]));
-  $('qa-stories').innerHTML = state.coverage.stories
-    .map((s) => {
-      const r = results.get(s.key);
-      const m = s.metrics;
-      const isOpen = open.has(s.key);
-      const missing = s.testTypes.filter((t) => !s.typesCovered.includes(t));
-      const title = s.url
-        ? `<a href="${escapeHtml(s.url)}" target="_blank" rel="noopener">${escapeHtml(s.key)}</a>`
-        : escapeHtml(s.key);
-      const row = `<tr>
-        <td><div class="run-title">${title} ${escapeHtml(s.summary)}</div>
-          <div class="run-meta">${s.technical ? 'Historia técnica · ' : ''}${escapeHtml(s.priority)}
-          <button type="button" class="expand" data-action="toggle" data-key="${escapeHtml(s.key)}" aria-expanded="${isOpen}">${isOpen ? 'Ocultar criterios' : 'Ver criterios'}</button></div></td>
-        <td><span class="tag risk-${s.risk.level}">${RISK_LABEL[s.risk.level]} · ${s.risk.score}</span></td>
-        <td>${bar(m.coveragePct)}<div class="run-meta">${m.acCovered}/${m.acTotal}</div></td>
-        <td>${bar(m.automationPct)}<div class="run-meta">${m.automatedScenarios} auto · ${m.manualScenarios} manual</div></td>
-        <td>${r ? bar(r.riskMitigatedPct) : '<span class="run-meta">—</span>'}</td>
-        <td>${s.typesCovered.map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join(' ')}${missing.map((t) => `<span class="tag bad" title="Pedido en Jira sin escenarios">${escapeHtml(t)}</span>`).join(' ')}</td>
-        <td>${resultBadge(r?.status || 'not-run')}</td>
-        <td class="links"><button type="button" class="btn small" data-action="run" data-key="${escapeHtml(s.key)}">Ejecutar</button>
-          <button type="button" class="btn small ghost" data-action="smoke" data-key="${escapeHtml(s.key)}">Smoke</button></td>
-      </tr>`;
-      return isOpen ? `${row}<tr class="detail"><td colspan="8">${storyDetail(s, r)}</td></tr>` : row;
-    })
-    .join('');
-}
-
-function storyDetail(story, result) {
-  const acResult = new Map((result?.acceptanceCriteria || []).map((a) => [a.id, a.status]));
-  const rows = story.acceptanceCriteria
-    .map((ac) => {
-      const scen = story.scenarios.filter((s) => s.acs.includes(ac.id));
-      return `<tr><th scope="row">${escapeHtml(ac.id)}</th><td>${escapeHtml(ac.text)}
-        <ul class="scenarios">${
-          scen
-            .map(
-              (s) =>
-                `<li>${escapeHtml(s.name)} <span class="run-meta">${s.tags
-                  .filter((t) => !/^@(SCRUM|AC)/.test(t))
-                  .map(escapeHtml)
-                  .join(' ')}</span></li>`,
-            )
-            .join('') || '<li class="run-meta">Sin escenarios</li>'
-        }</ul></td>
-        <td><span class="tag risk-${ac.risk}">${RISK_LABEL[ac.risk]}</span></td>
-        <td>${escapeHtml(ac.status)}</td><td>${resultBadge(acResult.get(ac.id) || (ac.status === 'solo-manual' ? 'manual' : 'not-run'))}</td></tr>`;
-    })
-    .join('');
-  return `<table class="mini-table ac-table"><thead><tr><th>Criterio</th><th>Texto y escenarios</th><th>Riesgo</th><th>Cobertura</th><th>Resultado</th></tr></thead><tbody>${rows}</tbody></table>`;
-}
-
 function renderHistory() {
   const rows = state.history.slice(0, 15);
   $('qa-history').innerHTML = rows.length
     ? rows
         .map((h) => {
           const t = h.totals || {};
+          const executed = (t.passed || 0) + (t.failed || 0) + (t.flaky || 0);
+          const rate = executed ? `${Math.round(((t.passed || 0) / executed) * 1000) / 10} %` : '—';
           return `<tr><td class="when">${escapeHtml(new Date(h.date).toLocaleString('es'))}</td>
             <td>${escapeHtml(h.environment)}</td>
             <td>${escapeHtml(h.projects)}${h.grep ? ` · <code>${escapeHtml(h.grep)}</code>` : ''}<div class="run-meta">${escapeHtml(h.event)}${h.sha ? ` · ${escapeHtml(h.sha)}` : ''}</div></td>
             <td><span class="counts"><span>✓ ${t.passed || 0}</span> <span>✕ ${t.failed || 0}</span> <span>– ${t.skipped || 0}</span></span></td>
+            <td class="num">${rate}</td>
             <td class="num">${t.flaky ? `<span class="tag warn">${t.flaky}</span>` : '0'}</td>
             <td class="num">${h.coverage ? `${h.coverage.riskCoveredPct} %` : '—'}</td>
+            <td class="num">${h.jira ? h.jira.bugs : '—'}</td>
             <td>${h.url ? `<a href="${escapeHtml(h.url)}" target="_blank" rel="noopener">Actions</a>` : '—'}</td></tr>`;
         })
         .join('')
-    : '<tr><td colspan="7" class="run-meta">Sin ejecuciones publicadas todavía.</td></tr>';
+    : '<tr><td colspan="9" class="run-meta">Sin ejecuciones publicadas todavía.</td></tr>';
 }

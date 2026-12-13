@@ -79,6 +79,7 @@ async function guard(request, env, url) {
   return null;
 }
 
+// eslint-disable-next-line complexity, sonarjs/cognitive-complexity -- deuda técnica registrada en docs/CALIDAD.md (dividir en handlers por ruta)
 async function api(request, env, url) {
   const route = `${request.method} ${url.pathname}`;
   if (route === 'GET /api/config') {
@@ -129,7 +130,7 @@ async function api(request, env, url) {
           perf_profile: 'ci',
           publish_jira: true,
         }
-      : { issue_keys: req.keys, test_types: req.types };
+      : { issue_keys: req.keys, test_types: req.types, phase: req.phase, test_env: req.env };
     const data = await gh(env, 'POST', `/repos/${env.TESTS_REPO}/actions/workflows/${workflow}/dispatches`, {
       ref: 'main',
       inputs,

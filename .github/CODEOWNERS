@@ -1,0 +1,7 @@
+# Dueños por área (chapter de QA). En una organización reemplaza los usuarios por equipos, ej. @org/qa-chapter.
+# GitHub pide su revisión en cada PR que toque su área (actívalo con una regla de protección de rama).
+*                @yatzer507
+/dashboard/      @yatzer507
+/k6/             @yatzer507
+/.github/        @yatzer507
+/config/         @yatzer507

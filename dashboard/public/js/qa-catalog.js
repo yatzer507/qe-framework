@@ -26,6 +26,15 @@ export const QA_QUICK_FILTERS = [
 
 const TEST_TYPES = ['ui', 'api', 'a11y', 'visual', 'perf', 'mobile'];
 
+/** Fases del agente QA (las mismas que disparan las reglas de Jira Automation por estado de la historia). */
+export const QA_PHASES = [
+  { id: 'diseno', label: 'Diseño: casos y subtareas [Caso] (HU en Por hacer)' },
+  {
+    id: 'automatizacion',
+    label: 'Automatización: implementar, ejecutar y evidencia (HU en Control de calidad)',
+  },
+];
+
 function cleanUrl(value, label) {
   const v = String(value || '').trim();
   if (!v) return '';
@@ -65,5 +74,7 @@ export function normalizeGenerate(input = {}) {
   const badTypes = types.filter((t) => !TEST_TYPES.includes(t));
   if (badTypes.length)
     throw new Error(`Tipos no válidos: ${badTypes.join(', ')}. Usa: ${TEST_TYPES.join(', ')}`);
-  return { keys: [...new Set(keys)].join(' '), types: [...new Set(types)].join(',') };
+  const phase = QA_PHASES.some((p) => p.id === input.phase) ? input.phase : 'diseno';
+  const env = QA_ENVIRONMENTS.includes(input.env) ? input.env : 'qa';
+  return { keys: [...new Set(keys)].join(' '), types: [...new Set(types)].join(','), phase, env };
 }
