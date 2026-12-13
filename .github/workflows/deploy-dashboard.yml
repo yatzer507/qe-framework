@@ -38,7 +38,7 @@ jobs:
           [ -n "$GITHUB_TOKEN" ] || echo "::warning::Falta DASHBOARD_GITHUB_TOKEN: el dashboard mostrará el historial pero no podrá lanzar ejecuciones."
           [ -n "$DASHBOARD_PASSWORD" ] || echo "::warning::Sin DASHBOARD_PASSWORD: cualquiera con la URL puede lanzar ejecuciones."
 
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@v7
         if: ${{ steps.creds.outputs.ok == 'true' }}
 
       - uses: actions/setup-node@v5
