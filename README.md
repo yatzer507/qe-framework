@@ -13,6 +13,7 @@ Framework de QA para pruebas **funcionales** con Playwright (TypeScript y JavaSc
 | Rendimiento: smoke, carga, estrés, picos, resistencia, punto de quiebre | k6                              | `k6/`                      | `npm run k6:<escenario>`    |
 
 Guía para agregar pruebas nuevas: [docs/GUIA.md](docs/GUIA.md).
+Cómo llevarlo a AWS, Bitbucket u otros CI y endurecer la seguridad (documentado, no implementado): [docs/MIGRACION.md](docs/MIGRACION.md).
 
 ## Requisitos
 
