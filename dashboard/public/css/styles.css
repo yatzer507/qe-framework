@@ -958,3 +958,10 @@ dialog::backdrop {
 .links .btn.ghost {
   border-color: var(--border);
 }
+
+.release-overall {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 8px;
+}

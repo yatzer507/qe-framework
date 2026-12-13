@@ -207,3 +207,44 @@ export function groupAttention(items) {
   }
   return [...groups.values()].sort((a, b) => rank[a.level] - rank[b.level] || a.order - b.order);
 }
+
+/** Serie de p95 (ms) por historia de k6, de la ejecución más vieja a la más nueva. */
+export function perfSeries(history, limit = 20) {
+  const runs = [...history].slice(0, limit).reverse();
+  const stories = [...new Set(runs.flatMap((h) => Object.keys(h.perf || {})))].sort();
+  return stories.map((story) => ({
+    story,
+    points: runs
+      .map((h, i) => ({ i, date: h.date, p95: h.perf?.[story] }))
+      .filter((p) => typeof p.p95 === 'number'),
+    runs: runs.length,
+  }));
+}
+
+const LIGHT_ORDER = { rojo: 0, amarillo: 1, verde: 2 };
+
+/** Semáforo de salida (qa/release.json) ordenado de peor a mejor, con conteo por color. */
+export function releaseView(release) {
+  if (!release?.stories?.length) return null;
+  const stories = [...release.stories].sort(
+    (a, b) =>
+      LIGHT_ORDER[a.light] - LIGHT_ORDER[b.light] || a.key.localeCompare(b.key, 'es', { numeric: true }),
+  );
+  const count = { verde: 0, amarillo: 0, rojo: 0 };
+  for (const s of stories) count[s.light] = (count[s.light] || 0) + 1;
+  return {
+    overall: release.overall,
+    environment: release.environment,
+    generatedAt: release.generatedAt,
+    stories,
+    count,
+  };
+}
+
+/** Inestables (qa/estabilidad.json): primero los nuevos, luego los que ya están en cuarentena. */
+export function unstableView(stability) {
+  const items = (stability?.items || []).filter((i) => i.unstable);
+  return items.sort(
+    (a, b) => Number(a.quarantined) - Number(b.quarantined) || b.flips + b.flaky - (a.flips + a.flaky),
+  );
+}

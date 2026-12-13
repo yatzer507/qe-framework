@@ -8,9 +8,12 @@ import {
   filterStories,
   groupAttention,
   issueUrl,
+  perfSeries,
+  releaseView,
   storyCases,
   techniqueUsage,
   trendSeries,
+  unstableView,
 } from '../public/js/qa-model.js';
 import { normalizeGenerate, normalizeQaRun } from '../public/js/qa-catalog.js';
 
@@ -207,5 +210,64 @@ describe('validación de formularios', () => {
   test('ejecutar: bloquea inyección en el filtro y URLs no http', () => {
     assert.throws(() => normalizeQaRun({ grep: '@smoke; rm -rf' }), /caracteres no permitidos/);
     assert.throws(() => normalizeQaRun({ baseUrl: 'file:///etc' }), /http/);
+  });
+});
+
+describe('perfSeries', () => {
+  test('una serie por historia, de la ejecución más vieja a la más nueva', () => {
+    const history = [
+      { date: '2026-12-13', perf: { 'SCRUM-40': 230, 'SCRUM-10': 210 } },
+      { date: '2026-12-12', perf: { 'SCRUM-40': 217 } },
+    ];
+    const series = perfSeries(history);
+    assert.deepEqual(
+      series.map((s) => s.story),
+      ['SCRUM-10', 'SCRUM-40'],
+    );
+    const s40 = series.find((s) => s.story === 'SCRUM-40');
+    assert.deepEqual(
+      s40.points.map((p) => p.p95),
+      [217, 230],
+    );
+  });
+  test('sin datos de k6 no hay series', () => {
+    assert.deepEqual(perfSeries([{ date: 'x' }]), []);
+  });
+});
+
+describe('releaseView', () => {
+  test('ordena de rojo a verde y cuenta por color', () => {
+    const view = releaseView({
+      overall: 'rojo',
+      stories: [
+        { key: 'SCRUM-6', light: 'verde', reasons: [] },
+        { key: 'SCRUM-9', light: 'rojo', reasons: [] },
+        { key: 'SCRUM-7', light: 'amarillo', reasons: [] },
+      ],
+    });
+    assert.deepEqual(
+      view.stories.map((s) => s.key),
+      ['SCRUM-9', 'SCRUM-7', 'SCRUM-6'],
+    );
+    assert.deepEqual(view.count, { verde: 1, amarillo: 1, rojo: 1 });
+  });
+  test('sin semáforo publicado devuelve null', () => {
+    assert.equal(releaseView(null), null);
+  });
+});
+
+describe('unstableView', () => {
+  test('solo inestables, los nuevos antes que los de cuarentena', () => {
+    const items = unstableView({
+      items: [
+        { id: 'a', unstable: true, quarantined: true, flips: 3, flaky: 0 },
+        { id: 'b', unstable: false, quarantined: false, flips: 0, flaky: 0 },
+        { id: 'c', unstable: true, quarantined: false, flips: 2, flaky: 0 },
+      ],
+    });
+    assert.deepEqual(
+      items.map((i) => i.id),
+      ['c', 'a'],
+    );
   });
 });
