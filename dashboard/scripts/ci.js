@@ -65,6 +65,7 @@ function copyIfExists(from, to) {
   return true;
 }
 
+// eslint-disable-next-line complexity -- deuda técnica registrada en docs/CALIDAD.md (dividir en handlers por ruta)
 function publish(siteDir) {
   const site = path.resolve(siteDir);
   const runId = process.env.GITHUB_RUN_ID || `manual-${Date.now()}`;

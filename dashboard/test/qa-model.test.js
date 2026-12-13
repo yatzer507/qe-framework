@@ -117,7 +117,7 @@ describe('storyCases y caseStats', () => {
     assert.equal(st.passRate, 50);
     assert.equal(st.bugs, 1);
     assert.equal(st.inJira, 3);
-    assert.equal(st.manualDone, 1 - 1);
+    assert.equal(st.manualDone, 0);
   });
   test('el resultado de la ejecución se usa cuando Jira no lo tiene', () => {
     const c = storyCases(coverage.stories[1], undefined, {

@@ -29,7 +29,7 @@ cp .env.example .env   # opcional: para sobrescribir valores locales
 
 ## Estructura
 
-```
+```text
 qe-framework/
 ├── config/
 │   ├── environments.ts          # carga y valida la config según TEST_ENV
@@ -77,7 +77,7 @@ qe-framework/
 
 ## Dashboard web
 
-`npm run dashboard` abre una página en http://localhost:4173 para lanzar cualquier suite con un clic
+`npm run dashboard` abre una página en <http://localhost:4173> para lanzar cualquier suite con un clic
 (suite, navegador, entorno y filtro), ver la salida en vivo y consultar el historial: tendencia de
 pasadas/fallidas/inestables, fallos con su error y enlaces a los reportes de Playwright, Allure y k6.
 
@@ -162,10 +162,15 @@ En los fallos se guardan trace, captura y video (`npx playwright show-trace <arc
 ## Calidad del código
 
 ```bash
+npm run check       # todo lo del job de calidad del CI
 npm run typecheck   # TypeScript
-npm run lint        # ESLint (incluye reglas de Playwright)
+npm run lint        # ESLint + SonarJS (incluye reglas de Playwright)
+npm run lint:md     # markdownlint
 npm run format      # Prettier
 ```
+
+Hooks de husky (se instalan con `npm install`): lint-staged + secretlint al hacer commit, commitlint en el mensaje y
+typecheck + lint + unitarias antes del push. Umbrales, excepciones y deuda técnica: [docs/CALIDAD.md](docs/CALIDAD.md).
 
 ## App de demostración
 

@@ -35,9 +35,17 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm run lint
+      - run: npm run lint:md
       - run: npm run typecheck
       - run: npm run format:check
       - run: npm run test:dashboard
+      - run: npm run lint:secrets
+      - name: Workflows de GitHub Actions (actionlint)
+        run: |
+          bash <(curl -fsSL https://raw.githubusercontent.com/rhysd/actionlint/v1.7.12/scripts/download-actionlint.bash) 1.7.12
+          ./actionlint -color
+      - name: Dependencias con vulnerabilidades críticas
+        run: npm audit --audit-level=critical
 
   api:
     name: API

@@ -26,6 +26,7 @@ export function summarizePlaywright(report) {
   const projects = {};
   const failures = [];
 
+  // eslint-disable-next-line complexity -- deuda técnica registrada en docs/CALIDAD.md (dividir en handlers por ruta)
   const visit = (suite, path) => {
     const here =
       suite.title && !suite.title.endsWith('.ts') && !suite.title.endsWith('.js')

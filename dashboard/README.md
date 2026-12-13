@@ -8,7 +8,7 @@ La misma página funciona de dos formas:
 
 | Modo           | Dónde corren las pruebas | Cómo se abre                                   | Historial                          |
 | -------------- | ------------------------ | ---------------------------------------------- | ---------------------------------- |
-| **Local**      | En tu máquina            | `npm run dashboard` → http://localhost:4173    | `dashboard-data/` (no se versiona) |
+| **Local**      | En tu máquina            | `npm run dashboard` → <http://localhost:4173>  | `dashboard-data/` (no se versiona) |
 | **Cloudflare** | En GitHub Actions        | `https://qe-dashboard.<tu-cuenta>.workers.dev` | rama `dashboard-data` del repo     |
 
 La página detecta sola el modo según quién la sirve.
@@ -34,7 +34,7 @@ npm run dashboard             # http://localhost:4173
 
 Un Worker de Cloudflare (`dashboard/cloudflare/`) sirve la página y una pequeña API:
 
-```
+```text
 navegador ──► Worker (Cloudflare) ──► API de GitHub: lanza el workflow Dashboard
                     │                         │
                     │                         ▼
@@ -78,7 +78,7 @@ Para otro repo o nombre de Worker, cambia `vars` y `name` en `dashboard/cloudfla
 
 ## Cómo está hecho
 
-```
+```text
 dashboard/
 ├── public/              # la página (HTML, CSS y JS sin build; es lo que se publica en Pages)
 │   └── js/

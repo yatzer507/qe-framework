@@ -1,0 +1,31 @@
+# Actualizaciones semanales agrupadas para no inundar de PRs; el CI valida cada una.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    groups:
+      playwright:
+        patterns: ['@playwright/*', 'playwright*']
+      linters:
+        patterns:
+          [
+            'eslint*',
+            '@eslint/*',
+            'typescript-eslint',
+            'prettier',
+            'markdownlint*',
+            'secretlint',
+            '@secretlint/*',
+            '@commitlint/*',
+          ]
+      otras:
+        patterns: ['*']
+        update-types: [minor, patch]
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly

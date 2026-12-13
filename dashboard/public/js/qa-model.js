@@ -146,7 +146,7 @@ export function filterStories(stories, { q = '', risk = '', state = '' } = {}) {
   return stories.filter((s) => {
     if (risk && s.risk.level !== risk) return false;
     if (state === 'failing' && !(s.stats.failed || s.stats.bugs)) return false;
-    if (state === 'manual' && !(s.stats.manual > s.stats.manualDone)) return false;
+    if (state === 'manual' && s.stats.manual <= s.stats.manualDone) return false;
     if (state === 'not-run' && s.stats.executed) return false;
     if (!needle) return true;
     return (

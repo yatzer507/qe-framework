@@ -464,7 +464,9 @@ function storyDetail(story) {
     .join('');
   const exec = story.jira?.execution
     ? `<p class="run-meta">Última ejecución en Jira: ${link(
-        story.jira.url ? story.jira.url.replace(/[^/]+$/, story.jira.execution) : undefined,
+        story.jira.url
+          ? story.jira.url.slice(0, story.jira.url.lastIndexOf('/') + 1) + story.jira.execution
+          : undefined,
         story.jira.execution,
       )} (${escapeHtml(story.jira.environment || '')})</p>`
     : '';

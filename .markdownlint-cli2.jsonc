@@ -1,0 +1,22 @@
+// markdownlint para la documentación (npm run lint:md). El largo de línea y las tablas los resuelve prettier.
+{
+  "config": {
+    "default": true,
+    "MD013": false,
+    "MD060": false,
+    "MD041": false,
+    "MD033": false,
+    "MD036": false,
+    "MD024": { "siblings_only": true },
+  },
+  "globs": ["**/*.md"],
+  "ignores": [
+    "node_modules/**",
+    "dashboard-data/**",
+    "reports/**",
+    "site/**",
+    "test-results/**",
+    "allure-results/**",
+    "playwright-report/**",
+  ],
+}

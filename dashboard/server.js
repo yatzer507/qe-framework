@@ -143,6 +143,7 @@ async function startRun(input) {
   current = { run, child: null, log: [], logBytes: 0, clients: new Set(), cancelled: false };
 
   // Corre en segundo plano; la respuesta HTTP vuelve de inmediato
+  // eslint-disable-next-line sonarjs/cognitive-complexity -- deuda técnica (docs/CALIDAD.md) (dividir en handlers por ruta)
   (async () => {
     let summary = null;
     try {
@@ -259,6 +260,7 @@ function serveStatic(res, baseDir, relPath) {
   fs.createReadStream(target).pipe(res);
 }
 
+/* eslint-disable complexity, sonarjs/cognitive-complexity, max-depth -- deuda técnica (docs/CALIDAD.md) (dividir en handlers por ruta) */
 const server = http.createServer(async (req, res) => {
   try {
     if (!isTrusted(req)) return json(res, 403, { error: 'Origen no permitido' });
@@ -336,6 +338,7 @@ const server = http.createServer(async (req, res) => {
     else res.end();
   }
 });
+/* eslint-enable complexity, sonarjs/cognitive-complexity, max-depth */
 
 server.listen(PORT, HOST, () => {
   console.log(`Dashboard QA en http://localhost:${PORT}`);
