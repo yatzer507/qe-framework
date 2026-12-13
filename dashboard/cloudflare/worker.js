@@ -5,6 +5,8 @@
  *  - /data/* y /runs/*  sirven el historial y los reportes desde la rama de datos del repo.
  *
  *  - /api/qa/* y /qa/*  hacen lo mismo para el repo de pruebas generado desde Jira (TESTS_REPO).
+ *  - /api/qa/tree y /api/qa/source  leen los .feature, pasos y page objects de ese repo (solo carpetas permitidas).
+ *  - /api/live y /api/live/log  muestran las ejecuciones de GitHub Actions en curso (jobs y pasos) y el log de cada job.
  *
  * Variables (wrangler.jsonc): GITHUB_REPO, WORKFLOW, WORKFLOW_REF, DATA_BRANCH,
  *   TESTS_REPO, TESTS_WORKFLOW, TESTS_GENERATE_WORKFLOW
@@ -12,8 +14,10 @@
  */
 import { normalizeRequest, findSuite, K6_SCENARIOS } from '../public/js/catalog.js';
 import { normalizeQaRun, normalizeGenerate } from '../public/js/qa-catalog.js';
+import { isAllowedSourcePath } from '../public/js/code-model.js';
 
 const API = 'https://api.github.com';
+const TRACE_VIEWER = 'https://trace.playwright.dev';
 const MIME = {
   html: 'text/html; charset=utf-8',
   js: 'text/javascript; charset=utf-8',
@@ -91,6 +95,10 @@ async function api(request, env, url) {
     });
   }
   if (route === 'GET /api/runs') return json(200, await listRuns(env));
+  if (route === 'GET /api/qa/tree') return qaTree(env);
+  if (route === 'GET /api/qa/source') return qaSource(env, url.searchParams.get('path'));
+  if (route === 'GET /api/live') return live(env, url.searchParams);
+  if (route === 'GET /api/live/log') return jobLog(env, url.searchParams);
   if (route === 'GET /api/qa/config') {
     return json(200, {
       repo: env.TESTS_REPO || null,
@@ -252,6 +260,159 @@ async function listRuns(env) {
   return [...active, ...history];
 }
 
+// ---------------------------------------------------------------- código y CI en vivo (solo lectura)
+
+/** Repo permitido por nombre corto: nunca se acepta un repo arbitrario desde el navegador. */
+function repoOf(env, which) {
+  if (which === 'framework') return env.GITHUB_REPO;
+  if (which === 'tests' || !which) return env.TESTS_REPO;
+  return null;
+}
+
+/** Archivos del repo de pruebas que el explorador puede mostrar (features, src, perf, requirements). */
+async function qaTree(env) {
+  if (!env.TESTS_REPO) return json(404, { error: 'Sin repo de pruebas configurado' });
+  const data = await gh(env, 'GET', `/repos/${env.TESTS_REPO}/git/trees/main?recursive=1`);
+  const files = (data.tree || [])
+    .filter((f) => f.type === 'blob' && isAllowedSourcePath(f.path))
+    .map((f) => ({ path: f.path, size: f.size }));
+  return json(200, { repo: env.TESTS_REPO, ref: 'main', files }, 60);
+}
+
+async function qaSource(env, path) {
+  if (!env.TESTS_REPO) return json(404, { error: 'Sin repo de pruebas configurado' });
+  if (!isAllowedSourcePath(path)) return json(400, { error: 'Ruta no permitida' });
+  const encoded = path.split('/').map(encodeURIComponent).join('/');
+  const res = await fetch(`${API}/repos/${env.TESTS_REPO}/contents/${encoded}?ref=main`, {
+    headers: {
+      'User-Agent': 'qe-dashboard-worker',
+      Accept: 'application/vnd.github.raw+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+      ...(env.GITHUB_TOKEN ? { Authorization: `Bearer ${env.GITHUB_TOKEN}` } : {}),
+    },
+    cf: { cacheTtl: 60, cacheEverything: true },
+  });
+  if (!res.ok) return json(res.status === 404 ? 404 : 502, { error: 'No encontrado' });
+  return new Response(res.body, {
+    headers: {
+      'Content-Type': 'text/plain; charset=utf-8',
+      'Cache-Control': 'public, max-age=60',
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
+}
+
+const pickStep = (s) => ({
+  number: s.number,
+  name: s.name,
+  status: s.status,
+  conclusion: s.conclusion,
+  startedAt: s.started_at,
+  completedAt: s.completed_at,
+});
+
+/**
+ * Ejecuciones recientes de Actions (de todos los workflows del repo) con jobs y pasos de las que están en curso
+ * y de la más reciente terminada, o de `run` si se pide una concreta. Pocas llamadas: el plan gratis de Workers
+ * limita las subpeticiones.
+ */
+async function live(env, params) {
+  const repo = repoOf(env, params.get('repo'));
+  if (!repo) return json(400, { error: 'Repo no válido' });
+  if (!env.GITHUB_TOKEN) return json(503, { error: 'Falta el secret GITHUB_TOKEN en el Worker' });
+  const wanted = params.get('run');
+  if (wanted && !/^\d{1,20}$/.test(wanted)) return json(400, { error: 'Ejecución no válida' });
+  const data = await gh(env, 'GET', `/repos/${repo}/actions/runs?per_page=12`);
+  const runs = (data.workflow_runs || []).map((r) => ({
+    id: String(r.id),
+    workflow: r.name,
+    title: r.display_title,
+    status: r.status,
+    conclusion: r.conclusion,
+    event: r.event,
+    branch: r.head_branch,
+    sha: (r.head_sha || '').slice(0, 7),
+    actor: r.actor?.login,
+    createdAt: r.created_at,
+    startedAt: r.run_started_at,
+    updatedAt: r.updated_at,
+    url: r.html_url,
+  }));
+  const withJobs = new Set(
+    runs
+      .filter((r) => r.status !== 'completed')
+      .map((r) => r.id)
+      .slice(0, 4),
+  );
+  const lastDone = runs.find((r) => r.status === 'completed');
+  if (lastDone && withJobs.size < 4) withJobs.add(lastDone.id);
+  if (wanted) withJobs.add(wanted);
+  await Promise.all(
+    runs
+      .filter((r) => withJobs.has(r.id))
+      .map(async (r) => {
+        try {
+          const j = await gh(env, 'GET', `/repos/${repo}/actions/runs/${r.id}/jobs?per_page=50`);
+          r.jobs = (j.jobs || []).map((job) => ({
+            id: String(job.id),
+            name: job.name,
+            status: job.status,
+            conclusion: job.conclusion,
+            startedAt: job.started_at,
+            completedAt: job.completed_at,
+            url: job.html_url,
+            steps: (job.steps || []).map(pickStep),
+          }));
+        } catch {
+          r.jobs = null;
+        }
+      }),
+  );
+  return json(200, { repo, runs, fetchedAt: new Date().toISOString() });
+}
+
+/** Log de un job (GitHub solo lo entrega al terminar el job). Se devuelve el final si es muy largo. */
+async function jobLog(env, params) {
+  const repo = repoOf(env, params.get('repo'));
+  const job = params.get('job') || '';
+  if (!repo || !/^\d{1,20}$/.test(job)) return json(400, { error: 'Parámetros no válidos' });
+  if (!env.GITHUB_TOKEN) return json(503, { error: 'Falta el secret GITHUB_TOKEN en el Worker' });
+  const res = await fetch(`${API}/repos/${repo}/actions/jobs/${job}/logs`, {
+    redirect: 'manual',
+    headers: {
+      Accept: 'application/vnd.github+json',
+      'X-GitHub-Api-Version': '2022-11-28',
+      'User-Agent': 'qe-dashboard-worker',
+      Authorization: `Bearer ${env.GITHUB_TOKEN}`,
+    },
+  });
+  const location = res.headers.get('Location');
+  if (res.status < 300 || res.status >= 400 || !location) {
+    return json(res.status === 404 ? 404 : 502, {
+      error:
+        res.status === 404
+          ? 'El log está disponible cuando el job termina (mientras corre, se ven sus pasos en vivo).'
+          : `GitHub respondió ${res.status}`,
+    });
+  }
+  // La URL firmada no lleva el token de GitHub.
+  const blob = await fetch(location);
+  if (!blob.ok) return json(502, { error: 'No se pudo descargar el log' });
+  const text = await blob.text();
+  const MAX = 400_000;
+  const body =
+    text.length > MAX
+      ? `[… recortado: se muestran los últimos ${MAX} caracteres …]\n${text.slice(-MAX)}`
+      : text;
+  return new Response(body, {
+    headers: {
+      'Content-Type': 'text/plain; charset=utf-8',
+      'Cache-Control': 'private, max-age=30',
+      'X-Content-Type-Options': 'nosniff',
+    },
+  });
+}
+
 // ---------------------------------------------------------------- datos y reportes
 
 /**
@@ -265,7 +426,8 @@ async function fromDataBranch(env, pathname, ttl, repo = env.GITHUB_REPO) {
   if (path.endsWith('/') || /^runs\/[^/]+\/(html|allure)$/.test(path))
     path = `${path.replace(/\/$/, '')}/index.html`;
 
-  const isData = path.startsWith('data/') || path.startsWith('qa/');
+  // Datos que cambian en cada ejecución (historial, cobertura…); la evidencia de qa/runs/<id>/ no cambia.
+  const isData = path.startsWith('data/') || (path.startsWith('qa/') && !path.startsWith('qa/runs/'));
   const encoded = path.split('/').map(encodeURIComponent).join('/');
   // El historial cambia en cada ejecución: se lee con la API de contenidos (sin la caché de ~5 min de raw).
   // Los reportes de una ejecución no cambian: se leen de raw y se cachean una hora.
@@ -287,16 +449,21 @@ async function fromDataBranch(env, pathname, ttl, repo = env.GITHUB_REPO) {
       'Content-Type': MIME[ext] || 'application/octet-stream',
       'Cache-Control': isData ? 'no-cache' : 'public, max-age=3600',
       'X-Content-Type-Options': 'nosniff',
+      // El visor oficial de traces (trace.playwright.dev) descarga el .zip desde el navegador.
+      ...(ext === 'zip' ? { 'Access-Control-Allow-Origin': TRACE_VIEWER } : {}),
     },
   });
 }
 
 // ---------------------------------------------------------------- utilidades
 
-function json(status, body) {
+function json(status, body, maxAge = 0) {
   return new Response(JSON.stringify(body), {
     status,
-    headers: { 'Content-Type': 'application/json; charset=utf-8', 'Cache-Control': 'no-store' },
+    headers: {
+      'Content-Type': 'application/json; charset=utf-8',
+      'Cache-Control': maxAge ? `public, max-age=${maxAge}` : 'no-store',
+    },
   });
 }
 

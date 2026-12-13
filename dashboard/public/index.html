@@ -3,404 +3,618 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>QE Framework · Dashboard</title>
+    <title>QE Dashboard · Calidad</title>
     <link
       rel="icon"
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='4' fill='%230aac23'/%3E%3Cpath d='M4 8.5l2.5 2.5L12 5.5' stroke='white' stroke-width='2' fill='none'/%3E%3C/svg%3E"
     />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap"
+    />
+    <script src="js/theme-boot.js"></script>
     <link rel="stylesheet" href="css/styles.css" />
     <script type="module" src="js/app.js"></script>
   </head>
   <body>
-    <header class="topbar">
-      <div class="brand">
-        <h1>QE Framework</h1>
-        <span class="mode" id="mode-badge">Cargando…</span>
-      </div>
-      <div class="topbar-actions">
-        <button type="button" class="btn ghost hidden" id="key-btn">Escribir clave</button>
-        <button type="button" class="btn ghost" id="refresh-btn" title="Actualizar historial">
-          Actualizar
-        </button>
-      </div>
-    </header>
-
-    <nav class="tabs" role="tablist" aria-label="Vistas">
-      <button
-        type="button"
-        role="tab"
-        class="tab"
-        id="tab-framework"
-        aria-controls="view-framework"
-        aria-selected="true"
-      >
-        Framework
-      </button>
-      <button type="button" role="tab" class="tab" id="tab-qa" aria-controls="view-qa" aria-selected="false">
-        Historias de Jira
-      </button>
-    </nav>
-
-    <main id="view-framework" role="tabpanel" aria-labelledby="tab-framework">
-      <section class="card" aria-labelledby="run-title">
-        <h2 id="run-title">Ejecutar pruebas</h2>
-        <form id="run-form" class="run-form" novalidate>
-          <label class="field">
-            <span>Suite</span>
-            <select name="suite" id="f-suite"></select>
-          </label>
-          <label class="field" data-show="browser">
-            <span>Navegador</span>
-            <select name="browser" id="f-browser"></select>
-          </label>
-          <label class="field">
-            <span>Entorno</span>
-            <select name="env" id="f-env"></select>
-          </label>
-          <label class="field" data-show="k6">
-            <span>Escenario k6</span>
-            <select name="k6Scenario" id="f-k6"></select>
-          </label>
-          <label class="field grow" data-show="k6">
-            <span>URL de la API <small>(obligatoria para escenarios pesados)</small></span>
-            <input
-              name="apiBaseUrl"
-              id="f-api"
-              type="url"
-              placeholder="https://mi-api.ejemplo.com"
-              autocomplete="off"
-            />
-          </label>
-          <label class="field grow" data-show="grep">
-            <span>Filtro <small>(opcional, título o etiqueta)</small></span>
-            <input name="grep" id="f-grep" type="text" placeholder="@checkout" autocomplete="off" />
-          </label>
-          <div class="field actions">
-            <button type="submit" class="btn primary" id="run-btn">Ejecutar pruebas</button>
-          </div>
-        </form>
-        <p class="hint" id="form-hint"></p>
-        <p class="notice hidden" id="form-msg" role="status"></p>
-
-        <div class="console hidden" id="console">
-          <div class="console-head">
-            <strong id="console-title">Ejecución en curso</strong>
-            <span class="console-actions">
-              <button type="button" class="btn small" id="cancel-btn">Cancelar</button>
-              <button type="button" class="btn small ghost" id="close-console-btn">Ocultar</button>
-            </span>
-          </div>
-          <pre id="console-log" tabindex="0" aria-label="Salida de la ejecución"></pre>
+    <a class="skip" href="#content">Saltar al contenido</a>
+    <div class="app">
+      <aside class="sidebar" id="sidebar" aria-label="Navegación">
+        <div class="side-brand">
+          <span class="logo" aria-hidden="true"
+            ><svg viewBox="0 0 16 16"><path d="M4 8.5l2.5 2.5L12 5.5" /></svg
+          ></span>
+          <div><strong>QE Dashboard</strong><span class="side-sub">Calidad de punta a punta</span></div>
         </div>
-      </section>
-
-      <section class="filters" aria-label="Filtros del historial">
-        <label class="field inline">
-          <span>Suite</span>
-          <select id="flt-suite">
-            <option value="">Todas</option>
-          </select>
-        </label>
-        <label class="field inline">
-          <span>Entorno</span>
-          <select id="flt-env">
-            <option value="">Todos</option>
-          </select>
-        </label>
-        <label class="field inline">
-          <span>Periodo</span>
-          <select id="flt-range">
-            <option value="7">Últimos 7 días</option>
-            <option value="30" selected>Últimos 30 días</option>
-            <option value="90">Últimos 90 días</option>
-            <option value="0">Todo</option>
-          </select>
-        </label>
-      </section>
-
-      <section class="kpis" id="kpis" aria-label="Indicadores"></section>
-
-      <section class="card" aria-labelledby="trend-title">
-        <div class="card-head">
-          <h2 id="trend-title">Resultados por ejecución</h2>
-          <div class="legend" id="legend"></div>
-        </div>
-        <div class="chart" id="chart"></div>
-        <div class="tooltip hidden" id="tooltip" role="tooltip"></div>
-      </section>
-
-      <section class="card" aria-labelledby="history-title">
-        <h2 id="history-title">Historial</h2>
-        <div class="table-wrap">
-          <table class="history">
-            <thead>
-              <tr>
-                <th scope="col">Estado</th>
-                <th scope="col">Ejecución</th>
-                <th scope="col">Fecha</th>
-                <th scope="col" class="num">Duración</th>
-                <th scope="col">Resultados</th>
-                <th scope="col">Reportes</th>
-              </tr>
-            </thead>
-            <tbody id="history-body"></tbody>
-          </table>
-        </div>
-        <p class="empty hidden" id="history-empty"></p>
-      </section>
-    </main>
-
-    <main id="view-qa" class="hidden" role="tabpanel" aria-labelledby="tab-qa">
-      <div class="qa-head">
-        <div>
-          <h2 class="qa-title">Calidad por historia de Jira</h2>
-          <p class="run-meta" id="qa-repo"></p>
-        </div>
-        <nav class="qa-jump" aria-label="Secciones">
-          <a href="#qa-release-title">Salida</a>
-          <a href="#qa-stories-title">Historias</a>
-          <a href="#qa-quality-title">Diseño y riesgo</a>
-          <a href="#qa-actions-title">Ejecutar o generar</a>
-          <a href="#qa-history-title">Ejecuciones</a>
+        <nav class="side-nav" aria-label="Vistas">
+          <p class="side-label">Calidad (Jira)</p>
+          <a href="#resumen" class="nav-item" data-view="resumen"
+            ><svg viewBox="0 0 24 24" aria-hidden="true" class="ico">
+              <path d="M3 13h4v8H3zM10 3h4v18h-4zM17 9h4v12h-4z" /></svg
+            ><span>Resumen</span></a
+          >
+          <a href="#historias" class="nav-item" data-view="historias"
+            ><svg viewBox="0 0 24 24" aria-hidden="true" class="ico">
+              <path d="M4 4h16v4H4zM4 10h16v4H4zM4 16h10v4H4z" /></svg
+            ><span>Historias de Jira</span></a
+          >
+          <a href="#casos" class="nav-item" data-view="casos"
+            ><svg viewBox="0 0 24 24" aria-hidden="true" class="ico">
+              <path d="M8 4 3 12l5 8M16 4l5 8-5 8" /></svg
+            ><span>Casos y código</span></a
+          >
+          <a href="#ejecuciones" class="nav-item" data-view="ejecuciones"
+            ><svg viewBox="0 0 24 24" aria-hidden="true" class="ico"><path d="M5 3l14 9-14 9z" /></svg
+            ><span>Ejecuciones</span><span class="nav-badge hidden" id="live-badge">en vivo</span></a
+          >
+          <a href="#diseno" class="nav-item" data-view="diseno"
+            ><svg viewBox="0 0 24 24" aria-hidden="true" class="ico">
+              <path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5" /></svg
+            ><span>Diseño y riesgo</span></a
+          >
+          <a href="#lanzar" class="nav-item" data-view="lanzar"
+            ><svg viewBox="0 0 24 24" aria-hidden="true" class="ico">
+              <path d="M12 2c3 2 5 6 5 10l-5 5-5-5c0-4 2-8 5-10zM9 18l-3 3M15 18l3 3" /></svg
+            ><span>Ejecutar o generar</span></a
+          >
+          <p class="side-label">Framework base</p>
+          <a href="#framework" class="nav-item" data-view="framework"
+            ><svg viewBox="0 0 24 24" aria-hidden="true" class="ico"><path d="M4 6h16M4 12h16M4 18h16" /></svg
+            ><span>Framework</span></a
+          >
         </nav>
-      </div>
-
-      <section class="kpis" id="qa-kpis" aria-label="Indicadores de calidad"></section>
-
-      <div class="qa-grid">
-        <section class="card" aria-labelledby="qa-attention-title">
-          <div class="card-head">
-            <h2 id="qa-attention-title">Qué atender ahora</h2>
-            <span class="run-meta">fallos, bugs, manuales y huecos de cobertura</span>
-          </div>
-          <ul class="findings" id="qa-attention"></ul>
-        </section>
-        <section class="card" aria-labelledby="qa-trend-title">
-          <div class="card-head">
-            <h2 id="qa-trend-title">Tendencia</h2>
-            <span class="run-meta">últimas ejecuciones publicadas</span>
-          </div>
-          <div id="qa-trend"></div>
-        </section>
-      </div>
-
-      <section class="card" aria-labelledby="qa-release-title">
-        <div class="card-head">
-          <h2 id="qa-release-title">Salida</h2>
-          <span class="run-meta">semáforo por historia: ¿podemos salir?</span>
+        <div class="side-foot">
+          <span class="mode" id="mode-badge">Cargando…</span>
         </div>
-        <div id="qa-release"></div>
-      </section>
+      </aside>
 
-      <div class="qa-grid">
-        <section class="card" aria-labelledby="qa-unstable-title">
-          <div class="card-head">
-            <h2 id="qa-unstable-title">Inestables</h2>
-            <span class="run-meta">pasan y fallan sin cambios; @flaky = en cuarentena</span>
+      <div class="shell">
+        <header class="topbar">
+          <button
+            type="button"
+            class="icon-btn menu-btn"
+            id="menu-btn"
+            aria-controls="sidebar"
+            aria-expanded="false"
+            title="Menú"
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true" class="ico"><path d="M4 6h16M4 12h16M4 18h16" /></svg
+            ><span class="sr-only">Menú</span>
+          </button>
+          <div class="crumbs">
+            <h1 id="view-title">Resumen</h1>
+            <p class="run-meta" id="qa-repo"></p>
           </div>
-          <div id="qa-unstable"></div>
-        </section>
-        <section class="card" aria-labelledby="qa-perf-title">
-          <div class="card-head">
-            <h2 id="qa-perf-title">Rendimiento (p95)</h2>
-            <span class="run-meta">k6, milisegundos por historia</span>
+          <div class="topbar-actions">
+            <div class="seg" role="radiogroup" aria-label="Tema" id="theme-seg">
+              <button type="button" role="radio" data-theme-choice="light" title="Claro">
+                <svg viewBox="0 0 24 24" class="ico" aria-hidden="true">
+                  <circle cx="12" cy="12" r="4" />
+                  <path
+                    d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"
+                  /></svg
+                ><span class="seg-label">Claro</span>
+              </button>
+              <button type="button" role="radio" data-theme-choice="dark" title="Oscuro">
+                <svg viewBox="0 0 24 24" class="ico" aria-hidden="true">
+                  <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" /></svg
+                ><span class="seg-label">Oscuro</span>
+              </button>
+              <button type="button" role="radio" data-theme-choice="system" title="Según el sistema">
+                <svg viewBox="0 0 24 24" class="ico" aria-hidden="true">
+                  <rect x="3" y="4" width="18" height="12" rx="2" />
+                  <path d="M8 20h8M12 16v4" /></svg
+                ><span class="seg-label">Auto</span>
+              </button>
+            </div>
+            <button
+              type="button"
+              class="icon-btn"
+              id="density-btn"
+              aria-pressed="false"
+              title="Vista compacta"
+            >
+              <svg viewBox="0 0 24 24" class="ico" aria-hidden="true">
+                <path d="M4 5h16M4 10h16M4 15h16M4 20h16" /></svg
+              ><span class="sr-only">Vista compacta</span>
+            </button>
+            <button type="button" class="btn ghost hidden" id="key-btn">Escribir clave</button>
+            <button type="button" class="btn" id="refresh-btn" title="Actualizar datos">Actualizar</button>
           </div>
-          <div id="qa-perf"></div>
-        </section>
+        </header>
+
+        <div id="content" tabindex="-1">
+          <p class="empty hidden" id="qa-empty"></p>
+
+          <main id="view-resumen" class="view" aria-labelledby="view-title">
+            <section class="verdict" id="qa-verdict" aria-live="polite"></section>
+            <section class="kpis" id="qa-kpis" aria-label="Indicadores de calidad"></section>
+            <div class="qa-grid">
+              <section class="card" aria-labelledby="qa-trend-title">
+                <div class="card-head">
+                  <h2 id="qa-trend-title">Tendencia de calidad</h2>
+                  <span class="run-meta">últimas ejecuciones publicadas (%)</span>
+                </div>
+                <div id="qa-trend" class="chart-box"></div>
+              </section>
+              <section class="card" aria-labelledby="qa-runs-chart-title">
+                <div class="card-head">
+                  <h2 id="qa-runs-chart-title">Resultados por ejecución</h2>
+                  <div class="legend" id="qa-runs-legend"></div>
+                </div>
+                <div class="chart" id="qa-runs-chart"></div>
+                <div class="tooltip hidden" id="qa-runs-tooltip" role="tooltip"></div>
+              </section>
+            </div>
+            <div class="qa-grid three">
+              <section class="card" aria-labelledby="qa-mix-title">
+                <div class="card-head">
+                  <h2 id="qa-mix-title">Mezcla de pruebas</h2>
+                  <span class="run-meta">casos por tipo</span>
+                </div>
+                <div id="qa-mix"></div>
+              </section>
+              <section class="card" aria-labelledby="qa-projects-title">
+                <div class="card-head">
+                  <h2 id="qa-projects-title">Por navegador y proyecto</h2>
+                  <span class="run-meta">última ejecución</span>
+                </div>
+                <div id="qa-by-project"></div>
+              </section>
+              <section class="card" aria-labelledby="qa-design-title">
+                <div class="card-head">
+                  <h2 id="qa-design-title">Diseño de casos</h2>
+                  <span class="run-meta">positivos, negativos, borde</span>
+                </div>
+                <div id="qa-design"></div>
+              </section>
+            </div>
+            <div class="qa-grid">
+              <section class="card" aria-labelledby="qa-attention-title">
+                <div class="card-head">
+                  <h2 id="qa-attention-title">Qué atender ahora</h2>
+                  <span class="run-meta">fallos, bugs, manuales y huecos</span>
+                </div>
+                <ul class="findings" id="qa-attention"></ul>
+              </section>
+              <section class="card" aria-labelledby="qa-triage-title">
+                <div class="card-head">
+                  <h2 id="qa-triage-title">Fallos por causa</h2>
+                  <span class="run-meta">triage de la última ejecución</span>
+                </div>
+                <div id="qa-triage"></div>
+              </section>
+            </div>
+            <div class="qa-grid">
+              <section class="card" aria-labelledby="qa-slow-title">
+                <div class="card-head">
+                  <h2 id="qa-slow-title">Escenarios más lentos</h2>
+                  <span class="run-meta">última ejecución</span>
+                </div>
+                <div id="qa-slow"></div>
+              </section>
+
+              <section class="card" aria-labelledby="qa-unstable-title">
+                <div class="card-head">
+                  <h2 id="qa-unstable-title">Inestables</h2>
+                  <span class="run-meta">pasan y fallan sin cambios; @flaky = en cuarentena</span>
+                </div>
+                <div id="qa-unstable"></div>
+              </section>
+              <section class="card" aria-labelledby="qa-perf-title">
+                <div class="card-head">
+                  <h2 id="qa-perf-title">Rendimiento (p95)</h2>
+                  <span class="run-meta">k6, milisegundos por historia</span>
+                </div>
+                <div id="qa-perf"></div>
+              </section>
+            </div>
+          </main>
+
+          <main id="view-historias" class="view hidden" aria-labelledby="view-title">
+            <section class="card" aria-labelledby="qa-release-title">
+              <div class="card-head">
+                <h2 id="qa-release-title">Salida</h2>
+                <span class="run-meta">semáforo por historia: ¿podemos salir?</span>
+              </div>
+              <div id="qa-release"></div>
+            </section>
+
+            <section class="card" aria-labelledby="qa-stories-title">
+              <div class="card-head">
+                <h2 id="qa-stories-title">Historias y casos de prueba</h2>
+                <span class="run-meta"
+                  >propuesta de casos, qué se automatiza, subtareas de Jira, evidencia y bugs</span
+                >
+              </div>
+              <form class="filters" id="qa-filters" role="search" aria-label="Filtrar historias">
+                <label class="field grow">
+                  <span>Buscar</span>
+                  <input
+                    type="search"
+                    name="q"
+                    id="qa-q"
+                    placeholder="Clave, historia o escenario"
+                    autocomplete="off"
+                  />
+                </label>
+                <label class="field">
+                  <span>Riesgo</span>
+                  <select name="risk" id="qa-risk">
+                    <option value="">Todos</option>
+                    <option value="high">Alto</option>
+                    <option value="medium">Medio</option>
+                    <option value="low">Bajo</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>Estado</span>
+                  <select name="state" id="qa-state">
+                    <option value="">Todas</option>
+                    <option value="failing">Con fallos o bugs</option>
+                    <option value="manual">Con manuales pendientes</option>
+                    <option value="not-run">Sin ejecutar</option>
+                  </select>
+                </label>
+              </form>
+              <div class="table-wrap">
+                <table class="history">
+                  <thead>
+                    <tr>
+                      <th scope="col">Historia</th>
+                      <th scope="col">Riesgo</th>
+                      <th scope="col">Criterios</th>
+                      <th scope="col">Casos</th>
+                      <th scope="col">Automatizado</th>
+                      <th scope="col">Riesgo mitigado</th>
+                      <th scope="col">Último resultado</th>
+                      <th scope="col">Acciones</th>
+                    </tr>
+                  </thead>
+                  <tbody id="qa-stories"></tbody>
+                </table>
+              </div>
+            </section>
+          </main>
+
+          <main id="view-casos" class="view hidden" aria-labelledby="view-title">
+            <div class="explorer" id="explorer">
+              <aside class="ex-list card" aria-label="Escenarios">
+                <form class="ex-filters" id="ex-filters" role="search">
+                  <label class="field">
+                    <span class="sr-only">Buscar escenario</span>
+                    <input
+                      type="search"
+                      name="q"
+                      id="ex-q"
+                      placeholder="Buscar escenario, historia o tag"
+                      autocomplete="off"
+                    />
+                  </label>
+                  <div class="ex-filter-row">
+                    <label class="field"
+                      ><span class="sr-only">Resultado</span>
+                      <select name="status" id="ex-status">
+                        <option value="">Resultado: todos</option>
+                        <option value="failed">Fallan</option>
+                        <option value="flaky">Inestables</option>
+                        <option value="passed">Pasan</option>
+                        <option value="not-run">Sin ejecutar</option>
+                        <option value="manual">Manuales</option>
+                      </select>
+                    </label>
+                    <label class="field"
+                      ><span class="sr-only">Tipo</span>
+                      <select name="type" id="ex-type">
+                        <option value="">Tipo: todos</option>
+                      </select>
+                    </label>
+                  </div>
+                </form>
+                <div class="ex-tree" id="ex-tree" role="tree" aria-label="Historias y escenarios"></div>
+              </aside>
+              <section class="ex-detail card" id="ex-detail" aria-live="polite"></section>
+            </div>
+          </main>
+
+          <main id="view-ejecuciones" class="view hidden" aria-labelledby="view-title">
+            <section class="card" aria-labelledby="live-title">
+              <div class="card-head">
+                <h2 id="live-title">CI en vivo</h2>
+                <div class="card-tools">
+                  <div class="seg small" role="radiogroup" aria-label="Repositorio" id="live-repo">
+                    <button type="button" role="radio" data-repo="tests" aria-checked="true">
+                      Pruebas (Jira)
+                    </button>
+                    <button type="button" role="radio" data-repo="framework" aria-checked="false">
+                      Framework
+                    </button>
+                  </div>
+                  <span class="run-meta" id="live-meta"></span>
+                </div>
+              </div>
+              <div id="live-runs"></div>
+            </section>
+            <section class="card hidden" id="log-card" aria-labelledby="log-title">
+              <div class="card-head">
+                <h2 id="log-title">Log</h2>
+                <div class="card-tools">
+                  <label class="field inline"
+                    ><span class="sr-only">Filtrar log</span
+                    ><input type="search" id="log-filter" placeholder="Filtrar líneas" autocomplete="off"
+                  /></label>
+                  <label class="check"><input type="checkbox" id="log-problems" /> Solo errores</label>
+                  <label class="check"><input type="checkbox" id="log-ts" /> Hora</label>
+                  <label class="check"><input type="checkbox" id="log-wrap" checked /> Ajustar líneas</label>
+                  <button type="button" class="btn small ghost" id="log-close">Cerrar</button>
+                </div>
+              </div>
+              <div class="log-view" id="log-view" tabindex="0" aria-label="Log del job"></div>
+            </section>
+            <section class="card" aria-labelledby="qa-history-title">
+              <h2 id="qa-history-title">Ejecuciones recientes</h2>
+              <div class="table-wrap">
+                <table class="history">
+                  <thead>
+                    <tr>
+                      <th scope="col">Fecha</th>
+                      <th scope="col">Ambiente</th>
+                      <th scope="col">Alcance</th>
+                      <th scope="col">Resultados</th>
+                      <th scope="col" class="num">Éxito</th>
+                      <th scope="col" class="num">Inestables</th>
+                      <th scope="col" class="num">Riesgo cubierto</th>
+                      <th scope="col" class="num">Bugs</th>
+                      <th scope="col">Enlace</th>
+                    </tr>
+                  </thead>
+                  <tbody id="qa-history"></tbody>
+                </table>
+              </div>
+            </section>
+          </main>
+
+          <main id="view-diseno" class="view hidden" aria-labelledby="view-title">
+            <div class="qa-grid three">
+              <section class="card" aria-labelledby="qa-risk-title">
+                <div class="card-head">
+                  <h3 id="qa-risk-title">Mapa de riesgo</h3>
+                  <span class="run-meta">escenarios por impacto y probabilidad</span>
+                </div>
+                <div id="qa-heatmap"></div>
+              </section>
+              <section class="card" aria-labelledby="qa-tech-title">
+                <div class="card-head">
+                  <h3 id="qa-tech-title">Técnicas ISTQB</h3>
+                  <span class="run-meta">casos por técnica de diseño</span>
+                </div>
+                <div id="qa-techniques"></div>
+              </section>
+              <section class="card" aria-labelledby="qa-findings-title">
+                <h3 id="qa-findings-title">Hallazgos de cobertura</h3>
+                <ul class="findings" id="qa-findings"></ul>
+              </section>
+            </div>
+          </main>
+
+          <main id="view-lanzar" class="view hidden" aria-labelledby="view-title">
+            <div class="qa-grid">
+              <section class="card" aria-labelledby="qa-run-title">
+                <h3 id="qa-run-title">Ejecutar pruebas</h3>
+                <p class="hint">
+                  Corre las pruebas en el ambiente elegido, actualiza las subtareas [Caso] y abre bugs si algo
+                  falla.
+                </p>
+                <form id="qa-run-form" class="run-form" novalidate>
+                  <label class="field">
+                    <span>Ambiente</span>
+                    <select name="env" id="qa-env"></select>
+                  </label>
+                  <label class="field">
+                    <span>Tipo de prueba</span>
+                    <select name="projects" id="qa-projects"></select>
+                  </label>
+                  <label class="field grow">
+                    <span>Filtro <small>(historia, tag o riesgo)</small></span>
+                    <input
+                      name="grep"
+                      id="qa-grep"
+                      type="text"
+                      placeholder="@SCRUM-8 o @smoke"
+                      autocomplete="off"
+                    />
+                  </label>
+                  <label class="field grow">
+                    <span>URL de la app <small>(opcional)</small></span>
+                    <input
+                      name="baseUrl"
+                      id="qa-base-url"
+                      type="url"
+                      placeholder="https://pr-123.mi-app.dev"
+                      autocomplete="off"
+                    />
+                  </label>
+                  <div class="field actions">
+                    <button type="submit" class="btn primary" id="qa-run-btn">Ejecutar pruebas</button>
+                  </div>
+                </form>
+                <div class="chips" id="qa-chips" aria-label="Filtros rápidos"></div>
+                <p class="notice hidden" id="qa-msg" role="status"></p>
+              </section>
+
+              <section class="card" aria-labelledby="qa-gen-title">
+                <h3 id="qa-gen-title">Agente QA desde Jira</h3>
+                <p class="hint">
+                  Lo mismo que hacen las reglas de Jira al cambiar de estado. <b>Diseño</b>: analiza la
+                  historia, propone casos positivos, negativos y de borde con técnicas ISTQB y crea las
+                  subtareas [Caso]. <b>Automatización</b>: implementa los pasos, ejecuta en el ambiente, sube
+                  evidencia, abre bugs y un pull request.
+                </p>
+                <form id="qa-gen-form" class="run-form" novalidate>
+                  <label class="field grow">
+                    <span>Claves de Jira</span>
+                    <input
+                      name="keys"
+                      id="qa-gen-keys"
+                      type="text"
+                      placeholder="SCRUM-11 SCRUM-12"
+                      autocomplete="off"
+                      required
+                    />
+                  </label>
+                  <label class="field">
+                    <span>Fase</span>
+                    <select name="phase" id="qa-gen-phase"></select>
+                  </label>
+                  <label class="field">
+                    <span>Ambiente</span>
+                    <select name="env" id="qa-gen-env"></select>
+                  </label>
+                  <label class="field grow">
+                    <span>Tipos <small>(vacío = los de la historia)</small></span>
+                    <input
+                      name="types"
+                      id="qa-gen-types"
+                      type="text"
+                      placeholder="ui,api,a11y"
+                      autocomplete="off"
+                    />
+                  </label>
+                  <div class="field actions">
+                    <button type="submit" class="btn primary" id="qa-gen-btn">Lanzar agente</button>
+                  </div>
+                </form>
+                <p class="notice hidden" id="qa-gen-msg" role="status"></p>
+              </section>
+            </div>
+          </main>
+
+          <main id="view-framework" class="view hidden" aria-labelledby="view-title">
+            <section class="card" aria-labelledby="run-title">
+              <h2 id="run-title">Ejecutar pruebas</h2>
+              <form id="run-form" class="run-form" novalidate>
+                <label class="field">
+                  <span>Suite</span>
+                  <select name="suite" id="f-suite"></select>
+                </label>
+                <label class="field" data-show="browser">
+                  <span>Navegador</span>
+                  <select name="browser" id="f-browser"></select>
+                </label>
+                <label class="field">
+                  <span>Entorno</span>
+                  <select name="env" id="f-env"></select>
+                </label>
+                <label class="field" data-show="k6">
+                  <span>Escenario k6</span>
+                  <select name="k6Scenario" id="f-k6"></select>
+                </label>
+                <label class="field grow" data-show="k6">
+                  <span>URL de la API <small>(obligatoria para escenarios pesados)</small></span>
+                  <input
+                    name="apiBaseUrl"
+                    id="f-api"
+                    type="url"
+                    placeholder="https://mi-api.ejemplo.com"
+                    autocomplete="off"
+                  />
+                </label>
+                <label class="field grow" data-show="grep">
+                  <span>Filtro <small>(opcional, título o etiqueta)</small></span>
+                  <input name="grep" id="f-grep" type="text" placeholder="@checkout" autocomplete="off" />
+                </label>
+                <div class="field actions">
+                  <button type="submit" class="btn primary" id="run-btn">Ejecutar pruebas</button>
+                </div>
+              </form>
+              <p class="hint" id="form-hint"></p>
+              <p class="notice hidden" id="form-msg" role="status"></p>
+
+              <div class="console hidden" id="console">
+                <div class="console-head">
+                  <strong id="console-title">Ejecución en curso</strong>
+                  <span class="console-actions">
+                    <button type="button" class="btn small" id="cancel-btn">Cancelar</button>
+                    <button type="button" class="btn small ghost" id="close-console-btn">Ocultar</button>
+                  </span>
+                </div>
+                <pre id="console-log" tabindex="0" aria-label="Salida de la ejecución"></pre>
+              </div>
+            </section>
+
+            <section class="filters" aria-label="Filtros del historial">
+              <label class="field inline">
+                <span>Suite</span>
+                <select id="flt-suite">
+                  <option value="">Todas</option>
+                </select>
+              </label>
+              <label class="field inline">
+                <span>Entorno</span>
+                <select id="flt-env">
+                  <option value="">Todos</option>
+                </select>
+              </label>
+              <label class="field inline">
+                <span>Periodo</span>
+                <select id="flt-range">
+                  <option value="7">Últimos 7 días</option>
+                  <option value="30" selected>Últimos 30 días</option>
+                  <option value="90">Últimos 90 días</option>
+                  <option value="0">Todo</option>
+                </select>
+              </label>
+            </section>
+
+            <section class="kpis" id="kpis" aria-label="Indicadores"></section>
+
+            <section class="card" aria-labelledby="trend-title">
+              <div class="card-head">
+                <h2 id="trend-title">Resultados por ejecución</h2>
+                <div class="legend" id="legend"></div>
+              </div>
+              <div class="chart" id="chart"></div>
+              <div class="tooltip hidden" id="tooltip" role="tooltip"></div>
+            </section>
+
+            <section class="card" aria-labelledby="history-title">
+              <h2 id="history-title">Historial</h2>
+              <div class="table-wrap">
+                <table class="history">
+                  <thead>
+                    <tr>
+                      <th scope="col">Estado</th>
+                      <th scope="col">Ejecución</th>
+                      <th scope="col">Fecha</th>
+                      <th scope="col" class="num">Duración</th>
+                      <th scope="col">Resultados</th>
+                      <th scope="col">Reportes</th>
+                    </tr>
+                  </thead>
+                  <tbody id="history-body"></tbody>
+                </table>
+              </div>
+              <p class="empty hidden" id="history-empty"></p>
+            </section>
+          </main>
+        </div>
       </div>
+    </div>
 
-      <section class="card" aria-labelledby="qa-stories-title">
-        <div class="card-head">
-          <h2 id="qa-stories-title">Historias y casos de prueba</h2>
-          <span class="run-meta"
-            >propuesta de casos, qué se automatiza, subtareas de Jira, evidencia y bugs</span
+    <div class="viewer hidden" id="viewer" role="dialog" aria-modal="true" aria-labelledby="viewer-title">
+      <div class="viewer-box">
+        <div class="viewer-head">
+          <strong id="viewer-title"></strong>
+          <span class="viewer-actions"
+            ><a id="viewer-open" target="_blank" rel="noopener" class="btn small ghost">Abrir aparte</a>
+            <button type="button" class="btn small" id="viewer-close">Cerrar</button></span
           >
         </div>
-        <form class="filters" id="qa-filters" role="search" aria-label="Filtrar historias">
-          <label class="field grow">
-            <span>Buscar</span>
-            <input
-              type="search"
-              name="q"
-              id="qa-q"
-              placeholder="Clave, historia o escenario"
-              autocomplete="off"
-            />
-          </label>
-          <label class="field">
-            <span>Riesgo</span>
-            <select name="risk" id="qa-risk">
-              <option value="">Todos</option>
-              <option value="high">Alto</option>
-              <option value="medium">Medio</option>
-              <option value="low">Bajo</option>
-            </select>
-          </label>
-          <label class="field">
-            <span>Estado</span>
-            <select name="state" id="qa-state">
-              <option value="">Todas</option>
-              <option value="failing">Con fallos o bugs</option>
-              <option value="manual">Con manuales pendientes</option>
-              <option value="not-run">Sin ejecutar</option>
-            </select>
-          </label>
-        </form>
-        <div class="table-wrap">
-          <table class="history">
-            <thead>
-              <tr>
-                <th scope="col">Historia</th>
-                <th scope="col">Riesgo</th>
-                <th scope="col">Criterios</th>
-                <th scope="col">Casos</th>
-                <th scope="col">Automatizado</th>
-                <th scope="col">Riesgo mitigado</th>
-                <th scope="col">Último resultado</th>
-                <th scope="col">Acciones</th>
-              </tr>
-            </thead>
-            <tbody id="qa-stories"></tbody>
-          </table>
-        </div>
-        <p class="empty hidden" id="qa-empty"></p>
-      </section>
-
-      <h2 class="qa-section" id="qa-quality-title">Diseño y riesgo</h2>
-      <div class="qa-grid three">
-        <section class="card" aria-labelledby="qa-risk-title">
-          <div class="card-head">
-            <h3 id="qa-risk-title">Mapa de riesgo</h3>
-            <span class="run-meta">escenarios por impacto y probabilidad</span>
-          </div>
-          <div id="qa-heatmap"></div>
-        </section>
-        <section class="card" aria-labelledby="qa-tech-title">
-          <div class="card-head">
-            <h3 id="qa-tech-title">Técnicas ISTQB</h3>
-            <span class="run-meta">casos por técnica de diseño</span>
-          </div>
-          <div id="qa-techniques"></div>
-        </section>
-        <section class="card" aria-labelledby="qa-findings-title">
-          <h3 id="qa-findings-title">Hallazgos de cobertura</h3>
-          <ul class="findings" id="qa-findings"></ul>
-        </section>
+        <div class="viewer-body" id="viewer-body"></div>
       </div>
-
-      <h2 class="qa-section" id="qa-actions-title">Ejecutar o generar</h2>
-      <div class="qa-grid">
-        <section class="card" aria-labelledby="qa-run-title">
-          <h3 id="qa-run-title">Ejecutar pruebas</h3>
-          <p class="hint">
-            Corre las pruebas en el ambiente elegido, actualiza las subtareas [Caso] y abre bugs si algo
-            falla.
-          </p>
-          <form id="qa-run-form" class="run-form" novalidate>
-            <label class="field">
-              <span>Ambiente</span>
-              <select name="env" id="qa-env"></select>
-            </label>
-            <label class="field">
-              <span>Tipo de prueba</span>
-              <select name="projects" id="qa-projects"></select>
-            </label>
-            <label class="field grow">
-              <span>Filtro <small>(historia, tag o riesgo)</small></span>
-              <input
-                name="grep"
-                id="qa-grep"
-                type="text"
-                placeholder="@SCRUM-8 o @smoke"
-                autocomplete="off"
-              />
-            </label>
-            <label class="field grow">
-              <span>URL de la app <small>(opcional)</small></span>
-              <input
-                name="baseUrl"
-                id="qa-base-url"
-                type="url"
-                placeholder="https://pr-123.mi-app.dev"
-                autocomplete="off"
-              />
-            </label>
-            <div class="field actions">
-              <button type="submit" class="btn primary" id="qa-run-btn">Ejecutar pruebas</button>
-            </div>
-          </form>
-          <div class="chips" id="qa-chips" aria-label="Filtros rápidos"></div>
-          <p class="notice hidden" id="qa-msg" role="status"></p>
-        </section>
-
-        <section class="card" aria-labelledby="qa-gen-title">
-          <h3 id="qa-gen-title">Agente QA desde Jira</h3>
-          <p class="hint">
-            Lo mismo que hacen las reglas de Jira al cambiar de estado. <b>Diseño</b>: analiza la historia,
-            propone casos positivos, negativos y de borde con técnicas ISTQB y crea las subtareas [Caso].
-            <b>Automatización</b>: implementa los pasos, ejecuta en el ambiente, sube evidencia, abre bugs y
-            un pull request.
-          </p>
-          <form id="qa-gen-form" class="run-form" novalidate>
-            <label class="field grow">
-              <span>Claves de Jira</span>
-              <input
-                name="keys"
-                id="qa-gen-keys"
-                type="text"
-                placeholder="SCRUM-11 SCRUM-12"
-                autocomplete="off"
-                required
-              />
-            </label>
-            <label class="field">
-              <span>Fase</span>
-              <select name="phase" id="qa-gen-phase"></select>
-            </label>
-            <label class="field">
-              <span>Ambiente</span>
-              <select name="env" id="qa-gen-env"></select>
-            </label>
-            <label class="field grow">
-              <span>Tipos <small>(vacío = los de la historia)</small></span>
-              <input
-                name="types"
-                id="qa-gen-types"
-                type="text"
-                placeholder="ui,api,a11y"
-                autocomplete="off"
-              />
-            </label>
-            <div class="field actions">
-              <button type="submit" class="btn primary" id="qa-gen-btn">Lanzar agente</button>
-            </div>
-          </form>
-          <p class="notice hidden" id="qa-gen-msg" role="status"></p>
-        </section>
-      </div>
-
-      <section class="card" aria-labelledby="qa-history-title">
-        <h2 id="qa-history-title">Ejecuciones recientes</h2>
-        <div class="table-wrap">
-          <table class="history">
-            <thead>
-              <tr>
-                <th scope="col">Fecha</th>
-                <th scope="col">Ambiente</th>
-                <th scope="col">Alcance</th>
-                <th scope="col">Resultados</th>
-                <th scope="col" class="num">Éxito</th>
-                <th scope="col" class="num">Inestables</th>
-                <th scope="col" class="num">Riesgo cubierto</th>
-                <th scope="col" class="num">Bugs</th>
-                <th scope="col">Enlace</th>
-              </tr>
-            </thead>
-            <tbody id="qa-history"></tbody>
-          </table>
-        </div>
-      </section>
-    </main>
+    </div>
 
     <dialog id="key-dialog">
       <form method="dialog" class="dialog-body">

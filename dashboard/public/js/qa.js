@@ -4,7 +4,9 @@
  * casos propuestos (positivos, negativos y de borde con su técnica ISTQB), cuáles se automatizan, su subtarea [Caso]
  * en Jira, el último resultado, la evidencia y los bugs. Lanza ejecuciones y el agente QA a través del backend.
  */
-import { escapeHtml } from './chart.js';
+import { escapeHtml, renderChart, renderLegend } from './chart.js';
+import { lineChart, rankBars, segmentedBar, sparkline, stackedRows } from './viz.js';
+import { onThemeChange } from './theme.js';
 import {
   QA_ENVIRONMENTS,
   QA_PHASES,
@@ -26,6 +28,10 @@ import {
   techniqueUsage,
   trendSeries,
   unstableView,
+  typeMix,
+  projectBreakdown,
+  slowest,
+  triageSummary,
 } from './qa-model.js';
 
 const $ = (id) => document.getElementById(id);
@@ -42,6 +48,11 @@ const RESULT = {
 let ctx;
 let state = { coverage: null, results: null, jira: null, history: [], config: null, stories: [] };
 const open = new Set();
+
+/** Estado actual (lo lee el explorador de casos). */
+export function qaState() {
+  return state;
+}
 
 async function getJson(url) {
   const res = await fetch(url, { cache: 'no-store' }).catch(() => null);
@@ -87,11 +98,18 @@ export async function initQa(context) {
   $('qa-release').addEventListener('click', onStoryClick);
   $('qa-filters').addEventListener('input', renderStories);
   $('qa-filters').addEventListener('submit', (e) => e.preventDefault());
+  for (const id of ['qa-unstable', 'qa-slow', 'qa-triage']) $(id).addEventListener('click', onStoryClick);
+  renderLegend($('qa-runs-legend'));
+  onThemeChange(() => state.coverage && renderCharts());
+  window.addEventListener(
+    'resize',
+    debounce(() => state.coverage && renderCharts(), 200),
+  );
   await refreshQa();
 }
 
 export async function refreshQa() {
-  const [config, coverage, results, jira, history, release, stability] = await Promise.all([
+  const [config, coverage, results, jira, history, release, stability, triage] = await Promise.all([
     getJson('api/qa/config'),
     getJson('qa/coverage.json'),
     getJson('qa/results.json'),
@@ -99,6 +117,7 @@ export async function refreshQa() {
     getJson('qa/history.json'),
     getJson('qa/release.json'),
     getJson('qa/estabilidad.json'),
+    getJson('qa/triage.json'),
   ]);
   state = {
     config,
@@ -107,6 +126,7 @@ export async function refreshQa() {
     jira,
     release,
     stability,
+    triage,
     history: history || [],
     stories: buildStories(coverage, results, jira),
   };
@@ -114,9 +134,9 @@ export async function refreshQa() {
     ? `Repo de pruebas: <a href="https://github.com/${escapeHtml(config.repo)}" target="_blank" rel="noopener">${escapeHtml(config.repo)}</a>`
     : '';
   const synced = jira?.generatedAt
-    ? ` · Jira sincronizado ${escapeHtml(new Date(jira.generatedAt).toLocaleString('es'))}`
+    ? `Jira sincronizado ${escapeHtml(new Date(jira.generatedAt).toLocaleString('es'))}`
     : '';
-  $('qa-repo').innerHTML = repo + synced;
+  $('qa-repo').innerHTML = [repo, synced].filter(Boolean).join(' · ');
   render();
 }
 
@@ -203,6 +223,10 @@ function onStoryClick(e) {
   if (!btn) return;
   const key = btn.dataset.key;
   const action = btn.dataset.action;
+  if (action === 'explore') {
+    ctx.openScenario?.(key, btn.dataset.name, btn.dataset.tab);
+    return;
+  }
   if (action === 'toggle' || action === 'focus') {
     if (action === 'focus') {
       open.add(key);
@@ -242,6 +266,13 @@ function render() {
       'qa-release',
       'qa-unstable',
       'qa-perf',
+      'qa-verdict',
+      'qa-runs-chart',
+      'qa-mix',
+      'qa-by-project',
+      'qa-design',
+      'qa-triage',
+      'qa-slow',
     ])
       $(id).innerHTML = '';
     $('qa-empty').textContent =
@@ -249,8 +280,14 @@ function render() {
     return;
   }
   renderKpis();
+  renderVerdict();
   renderAttention();
-  renderTrend();
+  renderCharts();
+  renderMix();
+  renderByProject();
+  renderDesign();
+  renderTriage();
+  renderSlow();
   renderRelease();
   renderUnstable();
   renderPerf();
@@ -270,6 +307,8 @@ function renderKpis() {
   const mitigated = results.length
     ? Math.round((results.reduce((n, s) => n + s.riskMitigatedPct, 0) / results.length) * 10) / 10
     : null;
+  const trend = trendSeries(state.history);
+  const serie = (key) => trend.map((p) => p[key]);
   const tiles = [
     {
       label: 'Cobertura de criterios',
@@ -293,18 +332,21 @@ function renderKpis() {
       value: all.passRate === null ? '—' : `${all.passRate} %`,
       sub: all.executed ? `${all.passed}/${all.executed} casos ejecutados` : 'sin ejecuciones',
       tone: all.passRate === null ? '' : tone(all.passRate),
+      spark: sparkline(serie('passRate'), 'var(--good)', { min: 0, max: 100 }),
     },
     {
       label: 'Riesgo mitigado',
       value: mitigated === null ? '—' : `${mitigated} %`,
       sub: `riesgo cubierto ${t.riskCoveredPct} %`,
       tone: mitigated === null ? '' : tone(mitigated),
+      spark: sparkline(serie('riskCovered'), 'var(--accent)', { min: 0, max: 100 }),
     },
     {
       label: 'Bugs abiertos',
       value: all.bugs,
       sub: all.failed ? `${all.failed} caso(s) fallando` : 'sin fallos',
       tone: all.bugs ? 'tone-bad' : 'tone-good',
+      spark: sparkline(serie('bugs'), 'var(--critical)', { min: 0 }),
     },
     {
       label: 'Manuales pendientes',
@@ -322,7 +364,7 @@ function renderKpis() {
   $('qa-kpis').innerHTML = tiles
     .map(
       (k) =>
-        `<div class="kpi ${k.tone || ''}"><div class="label">${escapeHtml(k.label)}</div><div class="value">${escapeHtml(String(k.value))}</div><div class="sub">${escapeHtml(k.sub)}</div></div>`,
+        `<div class="kpi ${k.tone || ''}"><div class="label">${escapeHtml(k.label)}</div><div class="kpi-row"><div class="value">${escapeHtml(String(k.value))}</div>${k.spark || ''}</div><div class="sub">${escapeHtml(k.sub)}</div></div>`,
     )
     .join('');
 }
@@ -341,47 +383,173 @@ function renderAttention() {
     : '<li class="ok"><span class="tag good">OK</span> Nada pendiente: todo ejecutado, sin bugs ni huecos.</li>';
 }
 
-/** Gráfico de líneas simple (SVG) para porcentajes 0-100. */
-function renderTrend() {
-  const points = trendSeries(state.history);
-  if (points.length < 2) {
-    $('qa-trend').innerHTML =
-      '<p class="run-meta">La tendencia aparece a partir de dos ejecuciones publicadas.</p>';
+/** Tendencia (líneas con cursor) y resultados por ejecución (barras apiladas): se repintan al cambiar el tema. */
+function renderCharts() {
+  lineChart($('qa-trend'), trendSeries(state.history), [
+    { key: 'passRate', label: 'Éxito', color: 'var(--series-1)' },
+    { key: 'riskCovered', label: 'Riesgo cubierto', color: 'var(--series-3)' },
+    { key: 'automation', label: 'Automatización', color: 'var(--series-7)' },
+    { key: 'flakyRate', label: 'Inestables', color: 'var(--series-2)' },
+  ]);
+  const runs = [...state.history]
+    .slice(0, 30)
+    .reverse()
+    .map((h) => {
+      const t = h.totals || {};
+      const total = (t.passed || 0) + (t.failed || 0) + (t.flaky || 0) + (t.skipped || 0);
+      return { ...h, finishedAt: h.date, totals: { ...t, total } };
+    });
+  renderChart(
+    $('qa-runs-chart'),
+    $('qa-runs-tooltip'),
+    runs,
+    (r) => ({
+      title: `${r.environment} · ${r.projects}${r.grep ? ` · ${r.grep}` : ''}`,
+      subtitle: `${r.event}${r.sha ? ` · ${r.sha}` : ''} · ${new Date(r.date).toLocaleString('es', { dateStyle: 'medium', timeStyle: 'short' })}`,
+    }),
+    (r) => r.url && window.open(r.url, '_blank', 'noopener'),
+  );
+}
+
+const LIGHT_LABEL = { verde: 'Se puede salir', amarillo: 'Salir con riesgos', rojo: 'No salir' };
+
+/** Veredicto de salida arriba del resumen: lo primero que pregunta un QE lead. */
+function renderVerdict() {
+  const view = releaseView(state.release);
+  const all = caseStats(state.stories.flatMap((s) => s.cases));
+  const lastRun = state.history[0];
+  const when = lastRun
+    ? new Date(lastRun.date).toLocaleString('es', { dateStyle: 'medium', timeStyle: 'short' })
+    : '';
+  const l = LIGHT[view?.overall] || null;
+  $('qa-verdict').innerHTML = `
+    <div class="verdict-main ${l ? `v-${l.cls}` : ''}">
+      <span class="verdict-light" aria-hidden="true"></span>
+      <div>
+        <div class="verdict-label">${l ? escapeHtml(LIGHT_LABEL[view.overall]) : 'Sin semáforo de salida'}</div>
+        <div class="run-meta">${
+          view
+            ? `${view.count.verde} verde · ${view.count.amarillo} amarillo · ${view.count.rojo} rojo · ambiente ${escapeHtml(view.environment || 'qa')}`
+            : 'Aparece cuando el CI publica qa/release.json'
+        }</div>
+      </div>
+    </div>
+    <dl class="verdict-facts">
+      <div><dt>Última ejecución</dt><dd>${lastRun ? `${escapeHtml(when)}${lastRun.url ? ` · <a href="${escapeHtml(lastRun.url)}" target="_blank" rel="noopener">Actions</a>` : ''}` : '—'}</dd></div>
+      <div><dt>Casos</dt><dd>${all.total} · ${all.automated} automatizados</dd></div>
+      <div><dt>Historias</dt><dd>${state.stories.length}</dd></div>
+      <div><dt>Bugs abiertos</dt><dd>${all.bugs}</dd></div>
+    </dl>
+    <a class="btn small ghost" href="#historias">Ver por historia</a>`;
+}
+
+const TYPE_LABEL = {
+  ui: 'UI web',
+  api: 'API',
+  a11y: 'Accesibilidad',
+  visual: 'Visual',
+  mobile: 'Mobile',
+  perf: 'Rendimiento',
+  security: 'Seguridad',
+  otro: 'Otro',
+};
+
+function renderMix() {
+  const cases = state.stories.flatMap((s) => s.cases);
+  const mix = typeMix(cases);
+  $('qa-mix').innerHTML =
+    rankBars(
+      mix.map((m, i) => ({ label: TYPE_LABEL[m.id] || m.id, n: m.n, color: `var(--series-${(i % 8) + 1})` })),
+    ) + `<p class="hint">Más API que UI hace la suite más rápida y estable (pirámide de pruebas).</p>`;
+}
+
+const STATUS_PARTS = [
+  ['passed', 'Pasan', 'var(--good)'],
+  ['flaky', 'Inestables', 'var(--warning)'],
+  ['failed', 'Fallan', 'var(--critical)'],
+  ['skipped', 'Omitidas', 'var(--neutral)'],
+];
+
+function renderByProject() {
+  const rows = projectBreakdown(state.results).map((p) => ({
+    label: p.project,
+    parts: STATUS_PARTS.map(([k, label, color]) => ({ label, n: p[k], color })),
+  }));
+  $('qa-by-project').innerHTML = rows.length
+    ? stackedRows(rows) +
+      `<div class="legend">${STATUS_PARTS.map(([, label, color]) => `<span><i class="swatch" style="background:${color}"></i>${label}</span>`).join('')}</div>`
+    : '<p class="run-meta">Aparece cuando hay resultados publicados.</p>';
+}
+
+function renderDesign() {
+  const all = caseStats(state.stories.flatMap((s) => s.cases));
+  $('qa-design').innerHTML =
+    segmentedBar([
+      { label: 'Positivos', n: all.positivo, color: 'var(--series-1)' },
+      { label: 'Negativos', n: all.negativo, color: 'var(--series-2)' },
+      { label: 'Borde', n: all.borde, color: 'var(--series-3)' },
+    ]) +
+    `<div class="mini-sep"></div>` +
+    segmentedBar([
+      { label: 'Automatizados', n: all.automated, color: 'var(--series-7)' },
+      { label: 'Manuales', n: all.manual, color: 'var(--neutral)' },
+    ]);
+}
+
+const TRIAGE_COLOR = {
+  producto: 'var(--critical)',
+  prueba: 'var(--series-7)',
+  ambiente: 'var(--series-1)',
+  inestable: 'var(--warning)',
+  desconocido: 'var(--neutral)',
+};
+
+function renderTriage() {
+  const t = triageSummary(state.triage);
+  if (!t) {
+    $('qa-triage').innerHTML =
+      '<p class="run-meta">Aparece cuando el CI publica qa/triage.json (npm run triage).</p>';
     return;
   }
-  const series = [
-    { key: 'passRate', label: 'Éxito', color: 'var(--good)' },
-    { key: 'riskCovered', label: 'Riesgo cubierto', color: 'var(--accent)' },
-    { key: 'flakyRate', label: 'Inestables', color: 'var(--warning)' },
-  ];
-  const w = 520;
-  const h = 160;
-  const pad = 28;
-  const x = (i) => pad + (i * (w - pad - 8)) / (points.length - 1);
-  const y = (v) => h - pad - (v / 100) * (h - pad - 8);
-  const grid = [0, 50, 100]
-    .map(
-      (v) =>
-        `<line x1="${pad}" x2="${w - 8}" y1="${y(v)}" y2="${y(v)}" class="grid-line"/><text x="${pad - 6}" y="${y(v) + 4}" text-anchor="end">${v}</text>`,
-    )
-    .join('');
-  const lines = series
-    .map((s) => {
-      const pts = points
-        .map((p, i) => (p[s.key] === null ? null : `${x(i).toFixed(1)},${y(p[s.key]).toFixed(1)}`))
-        .filter(Boolean);
-      return pts.length
-        ? `<polyline fill="none" stroke="${s.color}" stroke-width="2" points="${pts.join(' ')}"><title>${escapeHtml(s.label)}</title></polyline>`
-        : '';
-    })
-    .join('');
-  const last = points.at(-1);
-  const summary = series
-    .map((s) => `${s.label}: ${last[s.key] === null ? 'sin dato' : `${last[s.key]} %`}`)
-    .join(', ');
-  $('qa-trend').innerHTML =
-    `<svg class="trend" viewBox="0 0 ${w} ${h}" role="img" aria-label="Tendencia de las últimas ${points.length} ejecuciones. Última: ${escapeHtml(summary)}">${grid}${lines}</svg>
-    <div class="legend">${series.map((s) => `<span><i class="swatch" style="background:${s.color}"></i>${escapeHtml(s.label)}${last[s.key] === null ? '' : ` ${last[s.key]} %`}</span>`).join('')}</div>`;
+  if (!t.total) {
+    $('qa-triage').innerHTML =
+      '<p class="run-meta"><span class="tag good">OK</span> Sin fallos en la última ejecución.</p>';
+    return;
+  }
+  $('qa-triage').innerHTML =
+    segmentedBar(t.classes.map((c) => ({ label: c.label, n: c.n, color: TRIAGE_COLOR[c.id] }))) +
+    `<ul class="findings">${t.items
+      .slice(0, 6)
+      .map(
+        (i) =>
+          `<li><span class="tag ${i.category === 'producto' ? 'bad' : 'warn'}">${escapeHtml(i.category)}</span> <button type="button" class="linkish" data-action="explore" data-key="${escapeHtml(i.story)}" data-name="${escapeHtml(i.name)}" data-tab="run">${escapeHtml(i.story)} · ${escapeHtml(i.name)}</button> <span class="run-meta">${escapeHtml(i.reason)}</span></li>`,
+      )
+      .join('')}</ul>`;
+}
+
+function renderSlow() {
+  const list = slowest(state.results, 8);
+  $('qa-slow').innerHTML = list.length
+    ? rankBars(
+        list.map((r) => ({
+          label: r.scenario,
+          title: `${r.story} · ${r.scenario} (${r.project})`,
+          sub: r.project,
+          n: r.duration,
+          color: 'var(--series-1)',
+          action: `data-action="explore" data-key="${escapeHtml(r.story)}" data-name="${escapeHtml(r.scenario)}" data-tab="run"`,
+        })),
+        { format: (ms) => (ms >= 1000 ? `${(ms / 1000).toFixed(1)} s` : `${ms} ms`) },
+      )
+    : '<p class="run-meta">Aparece cuando el repo de pruebas publica la duración de cada escenario.</p>';
+}
+
+function debounce(fn, ms) {
+  let t;
+  return (...args) => {
+    clearTimeout(t);
+    t = setTimeout(() => fn(...args), ms);
+  };
 }
 
 function resultBadge(status) {
@@ -441,7 +609,7 @@ function renderStories() {
     .join('');
 }
 
-function caseRow(c) {
+function caseRow(c, story) {
   const kind = { positivo: 'k-pos', negativo: 'k-neg', borde: 'k-edge' }[c.kind];
   const manual =
     c.execution === 'manual'
@@ -452,7 +620,7 @@ function caseRow(c) {
     : '<span class="run-meta">—</span>';
   return `<tr>
     <td>${c.jiraKey ? link(c.jiraUrl, c.jiraKey) : '<span class="run-meta" title="Se crea en la fase de diseño">sin subtarea</span>'}</td>
-    <td>${escapeHtml(c.name)}${c.sharedWith.length ? `<div class="run-meta">compartido con ${c.sharedWith.map(escapeHtml).join(', ')}</div>` : ''}</td>
+    <td><button type="button" class="linkish" data-action="explore" data-key="${escapeHtml(story.key)}" data-name="${escapeHtml(c.name)}" title="Ver Gherkin, código y ejecución">${escapeHtml(c.name)}</button>${c.sharedWith.length ? `<div class="run-meta">compartido con ${c.sharedWith.map(escapeHtml).join(', ')}</div>` : ''}</td>
     <td>${c.acs.map(escapeHtml).join(', ')}</td>
     <td><span class="kind ${kind}">${KIND_LABEL[c.kind]}</span></td>
     <td>${c.techniques.map((t) => `<span class="tag" title="${escapeHtml(TECHNIQUE_LABEL[t] || t)}">${escapeHtml(t)}</span>`).join(' ') || '<span class="run-meta">—</span>'}</td>
@@ -467,7 +635,7 @@ function caseRow(c) {
 
 function storyDetail(story) {
   const acResult = new Map((story.result?.acceptanceCriteria || []).map((a) => [a.id, a.status]));
-  const cases = story.cases.map(caseRow).join('');
+  const cases = story.cases.map((c) => caseRow(c, story)).join('');
   const acs = story.acceptanceCriteria
     .map((ac) => {
       const n = story.cases.filter((c) => c.acs.some((a) => a === ac.id || a.endsWith(`.${ac.id}`))).length;
@@ -599,7 +767,7 @@ function renderUnstable() {
     ? `<ul class="findings">${items
         .map(
           (i) =>
-            `<li><span class="tag ${i.quarantined ? 'warn' : 'bad'}">${i.quarantined ? 'En cuarentena' : 'Nuevo'}</span> <strong>${escapeHtml(i.story)}</strong> ${escapeHtml(i.name)} <span class="run-meta">${i.failed} fallos · ${i.flaky} flaky · ${i.flips} cambios en ${i.executed} ejecuciones</span></li>`,
+            `<li><span class="tag ${i.quarantined ? 'warn' : 'bad'}">${i.quarantined ? 'En cuarentena' : 'Nuevo'}</span> <button type="button" class="linkish" data-action="explore" data-key="${escapeHtml(i.story)}" data-name="${escapeHtml(i.name)}" data-tab="history">${escapeHtml(i.story)} · ${escapeHtml(i.name)}</button> <span class="run-meta">${i.failed} fallos · ${i.flaky} flaky · ${i.flips} cambios en ${i.executed} ejecuciones</span></li>`,
         )
         .join('')}</ul>`
     : `<p class="run-meta"><span class="tag good">OK</span> Sin escenarios inestables en las últimas ${escapeHtml(String(state.stability.runs || ''))} ejecuciones.</p>`;

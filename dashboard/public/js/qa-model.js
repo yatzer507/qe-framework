@@ -248,3 +248,118 @@ export function unstableView(stability) {
     (a, b) => Number(a.quarantined) - Number(b.quarantined) || b.flips + b.flaky - (a.flips + a.flaky),
   );
 }
+
+// ---------------------------------------------------------------- métricas QE (resumen y explorador)
+
+const TYPE_ORDER = ['ui', 'api', 'a11y', 'visual', 'mobile', 'perf', 'security'];
+
+/** Mezcla de pruebas por tipo (cuántos casos de UI, API, a11y…): la "pirámide" real del proyecto. */
+export function typeMix(cases) {
+  const counts = {};
+  for (const c of cases)
+    for (const t of c.types.length ? c.types : ['otro']) counts[t] = (counts[t] || 0) + 1;
+  return Object.entries(counts)
+    .map(([id, n]) => ({ id, n }))
+    .sort((a, b) => {
+      const ia = TYPE_ORDER.indexOf(a.id);
+      const ib = TYPE_ORDER.indexOf(b.id);
+      return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || b.n - a.n;
+    });
+}
+
+/** Ejecuciones de la última corrida aplanadas: una fila por escenario y proyecto (navegador, api, k6…). */
+export function flatRuns(results) {
+  return (results?.stories || []).flatMap((s) =>
+    (s.scenarios || []).flatMap((sc) =>
+      (sc.runs || []).map((r) => ({ story: s.key, scenario: sc.name, id: sc.id, ...r })),
+    ),
+  );
+}
+
+/** Resultados por proyecto (ui-chromium, ui-firefox, api…) de la última corrida, del que más falla al que menos. */
+export function projectBreakdown(results) {
+  const by = new Map();
+  for (const r of flatRuns(results)) {
+    const p = by.get(r.project) || {
+      project: r.project,
+      passed: 0,
+      failed: 0,
+      flaky: 0,
+      skipped: 0,
+      total: 0,
+    };
+    if (r.status in p) p[r.status] += 1;
+    p.total += 1;
+    by.set(r.project, p);
+  }
+  return [...by.values()].sort(
+    (a, b) => b.failed + b.flaky - (a.failed + a.flaky) || a.project.localeCompare(b.project),
+  );
+}
+
+/** Los escenarios más lentos de la última corrida (necesita la duración que publica el repo de pruebas). */
+export function slowest(results, n = 8) {
+  return flatRuns(results)
+    .filter((r) => typeof r.duration === 'number')
+    .sort((a, b) => b.duration - a.duration)
+    .slice(0, n);
+}
+
+/** Percentil p de una lista de números (p entre 0 y 100; método del rango más cercano). */
+export function percentile(values, p) {
+  const list = values.filter((v) => typeof v === 'number').sort((a, b) => a - b);
+  if (!list.length) return null;
+  const rank = Math.ceil((p / 100) * list.length);
+  return list[Math.min(list.length, Math.max(1, rank)) - 1];
+}
+
+/** Estado de un escenario en cada ejecución del historial (de la más vieja a la más nueva). */
+export function scenarioTimeline(history, story, name, limit = 20) {
+  const key = `${story}::${name}`;
+  return [...history]
+    .slice(0, limit)
+    .reverse()
+    .map((h) => ({ id: h.id, date: h.date, url: h.url, status: h.scenarios?.[key] || null }))
+    .filter((p) => p.status);
+}
+
+export const TRIAGE_LABEL = {
+  producto: 'Bug del producto',
+  prueba: 'Prueba rota',
+  ambiente: 'Ambiente',
+  inestable: 'Inestable',
+  desconocido: 'Sin clasificar',
+};
+
+/** Fallos de la última corrida por clase (qa/triage.json), en un orden fijo para que el color siga a la clase. */
+export function triageSummary(triage) {
+  if (!triage) return null;
+  const counts = triage.counts || {};
+  const classes = Object.keys(TRIAGE_LABEL).map((id) => ({
+    id,
+    label: TRIAGE_LABEL[id],
+    n: counts[id] || 0,
+  }));
+  return { total: classes.reduce((n, c) => n + c.n, 0), classes, items: triage.items || [] };
+}
+
+/** Adjuntos de una ejecución agrupados para el visor: imágenes, videos, traces y logs/JSON. */
+export function groupEvidence(attachments = []) {
+  const groups = { images: [], videos: [], traces: [], logs: [], other: [] };
+  for (const a of attachments) {
+    const type = a.contentType || '';
+    if (type.startsWith('image/')) groups.images.push(a);
+    else if (type.startsWith('video/')) groups.videos.push(a);
+    else if (type === 'application/zip' || /trace/i.test(a.name)) groups.traces.push(a);
+    else if (type.startsWith('text/') || type === 'application/json') groups.logs.push(a);
+    else groups.other.push(a);
+  }
+  return groups;
+}
+
+/** Tasa de una lista de estados: % que pasan sobre los ejecutados (null si no hay ejecutados). */
+export function passRateOf(statuses) {
+  const executed = statuses.filter((s) => ['passed', 'failed', 'flaky'].includes(s));
+  if (!executed.length) return null;
+  return Math.round((executed.filter((s) => s === 'passed').length / executed.length) * 1000) / 10;
+}
