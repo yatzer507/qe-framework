@@ -1,5 +1,85 @@
 [
   {
+    "id": "49046129959",
+    "source": "github",
+    "suite": "all",
+    "env": "qa",
+    "browser": "all",
+    "grep": "",
+    "k6Scenario": "",
+    "apiBaseUrl": "",
+    "totals": {
+      "total": 96,
+      "passed": 96,
+      "failed": 0,
+      "flaky": 0,
+      "skipped": 0
+    },
+    "projects": {
+      "chromium": {
+        "passed": 20,
+        "failed": 0,
+        "flaky": 0,
+        "skipped": 0
+      },
+      "firefox": {
+        "passed": 20,
+        "failed": 0,
+        "flaky": 0,
+        "skipped": 0
+      },
+      "webkit": {
+        "passed": 20,
+        "failed": 0,
+        "flaky": 0,
+        "skipped": 0
+      },
+      "mobile-chrome": {
+        "passed": 8,
+        "failed": 0,
+        "flaky": 0,
+        "skipped": 0
+      },
+      "mobile-safari": {
+        "passed": 8,
+        "failed": 0,
+        "flaky": 0,
+        "skipped": 0
+      },
+      "visual": {
+        "passed": 4,
+        "failed": 0,
+        "flaky": 0,
+        "skipped": 0
+      },
+      "a11y": {
+        "passed": 4,
+        "failed": 0,
+        "flaky": 0,
+        "skipped": 0
+      },
+      "api": {
+        "passed": 12,
+        "failed": 0,
+        "flaky": 0,
+        "skipped": 0
+      }
+    },
+    "failures": [],
+    "errors": [],
+    "durationMs": 58170,
+    "status": "passed",
+    "startedAt": "2026-12-13T00:32:44.598Z",
+    "finishedAt": "2026-12-13T00:33:43.315Z",
+    "actor": "yatzer507",
+    "sha": "4484354",
+    "links": {
+      "actions": "https://github.com/yatzer507/qe-framework/actions/runs/49046129959",
+      "html": "runs/49046129959/html/index.html",
+      "allure": "runs/49046129959/allure/index.html"
+    }
+  },
+  {
     "id": "49046103776",
     "source": "github",
     "suite": "all",
