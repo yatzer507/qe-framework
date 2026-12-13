@@ -171,3 +171,10 @@ npm run format      # Prettier
 
 Las pruebas de ejemplo usan apps públicas: [Sauce Demo](https://www.saucedemo.com) para UI y [DummyJSON](https://dummyjson.com) para API y k6.
 Para apuntar a tu aplicación, cambia `BASE_URL` y `API_BASE_URL` en `config/env/` y `k6/config/env.js`, y sigue la [guía](docs/GUIA.md).
+
+## Pruebas desde Jira (qalidai-tests)
+
+Las historias del tablero **qalidai** de Jira se convierten en casos Gherkin, pruebas de Playwright/k6 y cobertura por riesgo en
+[yatzer507/qalidai-tests](https://github.com/yatzer507/qalidai-tests). El dashboard muestra ese repo en la pestaña **Historias de Jira**:
+cobertura por criterio, mapa de riesgo, riesgo mitigado, manual vs automatizado, ejecución por historia o tag en cualquier ambiente
+y generación de pruebas con IA a partir de claves de Jira.

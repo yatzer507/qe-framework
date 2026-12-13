@@ -56,6 +56,8 @@ jobs:
     steps:
       - uses: actions/checkout@v5
       - uses: grafana/setup-k6-action@v1
+        with:
+          k6-version: '2.4.0'
       - name: Ejecutar escenario
         env:
           API_BASE_URL: ${{ inputs.api_base_url }}

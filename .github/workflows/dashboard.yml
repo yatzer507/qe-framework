@@ -71,6 +71,8 @@ jobs:
         run: npx playwright install --with-deps ${{ steps.plan.outputs.engines }}
 
       - uses: grafana/setup-k6-action@v1
+        with:
+          k6-version: '2.4.0'
         if: ${{ steps.plan.outputs.type == 'k6' }}
 
       - name: Ejecutar pruebas

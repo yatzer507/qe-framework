@@ -4,10 +4,14 @@
  *  - /api/*  lanza ejecuciones en GitHub Actions con un token que vive SOLO aquí (secret GITHUB_TOKEN).
  *  - /data/* y /runs/*  sirven el historial y los reportes desde la rama de datos del repo.
  *
- * Variables (wrangler.jsonc): GITHUB_REPO, WORKFLOW, WORKFLOW_REF, DATA_BRANCH
+ *  - /api/qa/* y /qa/*  hacen lo mismo para el repo de pruebas generado desde Jira (TESTS_REPO).
+ *
+ * Variables (wrangler.jsonc): GITHUB_REPO, WORKFLOW, WORKFLOW_REF, DATA_BRANCH,
+ *   TESTS_REPO, TESTS_WORKFLOW, TESTS_GENERATE_WORKFLOW
  * Secrets: GITHUB_TOKEN (Actions: read/write), DASHBOARD_PASSWORD (opcional, clave para lanzar)
  */
 import { normalizeRequest, findSuite, K6_SCENARIOS } from '../public/js/catalog.js';
+import { normalizeQaRun, normalizeGenerate } from '../public/js/qa-catalog.js';
 
 const API = 'https://api.github.com';
 const MIME = {
@@ -37,6 +41,12 @@ export default {
     const url = new URL(request.url);
     try {
       if (url.pathname.startsWith('/api/')) return await api(request, env, url);
+      if (url.pathname.startsWith('/qa/')) {
+        if (request.method !== 'GET' && request.method !== 'HEAD')
+          return json(405, { error: 'Método no permitido' });
+        if (!env.TESTS_REPO) return json(404, { error: 'Sin repo de pruebas configurado' });
+        return await fromDataBranch(env, url.pathname, undefined, env.TESTS_REPO);
+      }
       if (url.pathname.startsWith('/data/') || url.pathname.startsWith('/runs/')) {
         if (request.method !== 'GET' && request.method !== 'HEAD')
           return json(405, { error: 'Método no permitido' });
@@ -51,6 +61,24 @@ export default {
 
 // ---------------------------------------------------------------- API
 
+/** Controles comunes de las rutas que lanzan trabajo: origen, JSON, clave del dashboard y token. */
+async function guard(request, env, url) {
+  // Solo peticiones de la propia página (evita CSRF desde otros sitios)
+  const origin = request.headers.get('Origin');
+  if (origin && origin !== url.origin) return json(403, { error: 'Origen no permitido' });
+  if (!(request.headers.get('Content-Type') || '').startsWith('application/json')) {
+    return json(415, { error: 'Se esperaba JSON' });
+  }
+  if (
+    env.DASHBOARD_PASSWORD &&
+    !(await safeEqual(request.headers.get('X-Dashboard-Key') || '', env.DASHBOARD_PASSWORD))
+  ) {
+    return json(401, { error: 'Clave del dashboard incorrecta' });
+  }
+  if (!env.GITHUB_TOKEN) return json(503, { error: 'Falta el secret GITHUB_TOKEN en el Worker' });
+  return null;
+}
+
 async function api(request, env, url) {
   const route = `${request.method} ${url.pathname}`;
   if (route === 'GET /api/config') {
@@ -62,21 +90,57 @@ async function api(request, env, url) {
     });
   }
   if (route === 'GET /api/runs') return json(200, await listRuns(env));
+  if (route === 'GET /api/qa/config') {
+    return json(200, {
+      repo: env.TESTS_REPO || null,
+      canRun: !!(env.TESTS_REPO && env.GITHUB_TOKEN),
+      reason: !env.TESTS_REPO
+        ? 'Falta la variable TESTS_REPO en el Worker'
+        : !env.GITHUB_TOKEN
+          ? 'Falta el secret GITHUB_TOKEN en el Worker'
+          : '',
+    });
+  }
+  if (request.method === 'POST' && url.pathname.startsWith('/api/')) {
+    const denied = await guard(request, env, url);
+    if (denied) return denied;
+  }
+  if (route === 'POST /api/qa/runs' || route === 'POST /api/qa/generate') {
+    if (!env.TESTS_REPO) return json(503, { error: 'Falta la variable TESTS_REPO en el Worker' });
+    let req;
+    try {
+      req = route.endsWith('/runs')
+        ? normalizeQaRun(await request.json())
+        : normalizeGenerate(await request.json());
+    } catch (err) {
+      return json(400, { error: err.message });
+    }
+    const isRun = route.endsWith('/runs');
+    const workflow = isRun
+      ? env.TESTS_WORKFLOW || 'ci.yml'
+      : env.TESTS_GENERATE_WORKFLOW || 'generate-from-jira.yml';
+    const inputs = isRun
+      ? {
+          test_env: req.env,
+          projects: req.projects,
+          grep: req.grep,
+          base_url: req.baseUrl,
+          api_base_url: '',
+          perf_profile: 'ci',
+          publish_jira: true,
+        }
+      : { issue_keys: req.keys, test_types: req.types };
+    const data = await gh(env, 'POST', `/repos/${env.TESTS_REPO}/actions/workflows/${workflow}/dispatches`, {
+      ref: 'main',
+      inputs,
+      return_run_details: true,
+    });
+    return json(201, {
+      url: data.html_url || `https://github.com/${env.TESTS_REPO}/actions/workflows/${workflow}`,
+      ...req,
+    });
+  }
   if (route === 'POST /api/runs') {
-    // Solo peticiones de la propia página (evita CSRF desde otros sitios)
-    const origin = request.headers.get('Origin');
-    if (origin && origin !== url.origin) return json(403, { error: 'Origen no permitido' });
-    if (!(request.headers.get('Content-Type') || '').startsWith('application/json')) {
-      return json(415, { error: 'Se esperaba JSON' });
-    }
-    if (
-      env.DASHBOARD_PASSWORD &&
-      !(await safeEqual(request.headers.get('X-Dashboard-Key') || '', env.DASHBOARD_PASSWORD))
-    ) {
-      return json(401, { error: 'Clave del dashboard incorrecta' });
-    }
-    if (!env.GITHUB_TOKEN) return json(503, { error: 'Falta el secret GITHUB_TOKEN en el Worker' });
-
     let req;
     try {
       req = normalizeRequest(await request.json());
@@ -193,20 +257,20 @@ async function listRuns(env) {
  * Lee un archivo de la rama de datos (raw.githubusercontent.com) y lo sirve con el tipo correcto.
  * Los reportes de una ejecución no cambian, así que se cachean más tiempo que el historial.
  */
-async function fromDataBranch(env, pathname, ttl) {
+async function fromDataBranch(env, pathname, ttl, repo = env.GITHUB_REPO) {
   let path = decodeURIComponent(pathname).replace(/^\/+/, '');
   if (path.split('/').some((seg) => seg === '..' || seg === '.'))
     return json(400, { error: 'Ruta no válida' });
   if (path.endsWith('/') || /^runs\/[^/]+\/(html|allure)$/.test(path))
     path = `${path.replace(/\/$/, '')}/index.html`;
 
-  const isData = path.startsWith('data/');
+  const isData = path.startsWith('data/') || path.startsWith('qa/');
   const encoded = path.split('/').map(encodeURIComponent).join('/');
   // El historial cambia en cada ejecución: se lee con la API de contenidos (sin la caché de ~5 min de raw).
   // Los reportes de una ejecución no cambian: se leen de raw y se cachean una hora.
   const upstreamUrl = isData
-    ? `${API}/repos/${env.GITHUB_REPO}/contents/${encoded}?ref=${encodeURIComponent(env.DATA_BRANCH)}`
-    : `https://raw.githubusercontent.com/${env.GITHUB_REPO}/${env.DATA_BRANCH}/${encoded}`;
+    ? `${API}/repos/${repo}/contents/${encoded}?ref=${encodeURIComponent(env.DATA_BRANCH)}`
+    : `https://raw.githubusercontent.com/${repo}/${env.DATA_BRANCH}/${encoded}`;
   const upstream = await fetch(upstreamUrl, {
     headers: {
       'User-Agent': 'qe-dashboard-worker',

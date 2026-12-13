@@ -17,6 +17,9 @@ const PUBLIC_DIR = path.join(HERE, 'public');
 const DATA_DIR = path.resolve(ROOT, process.env.DASHBOARD_DATA_DIR || 'dashboard-data');
 const RUNS_DIR = path.join(DATA_DIR, 'runs');
 const HISTORY_FILE = path.join(DATA_DIR, 'history.json');
+// Vista "Historias de Jira": lee la cobertura que deja `npm run coverage` / `npm run results` en el repo de pruebas
+const QA_REPO_DIR = path.resolve(ROOT, process.env.QA_REPO_DIR || '../qalidai-tests');
+const QA_DATA_DIR = path.join(QA_REPO_DIR, 'reports', 'coverage');
 const PORT = Number(process.env.DASHBOARD_PORT || process.env.PORT || 4173);
 const HOST = '127.0.0.1';
 const MAX_HISTORY = 200;
@@ -267,6 +270,13 @@ const server = http.createServer(async (req, res) => {
         return json(res, 200, { mode: 'local', running: current?.run.id || null, k6: k6Available() });
       }
       if (req.method === 'GET' && url.pathname === '/api/runs') return json(res, 200, history);
+      if (req.method === 'GET' && url.pathname === '/api/qa/config') {
+        return json(res, 200, {
+          repo: null,
+          canRun: false,
+          reason: `En modo local ejecuta las pruebas en ${QA_REPO_DIR} (npm test && npm run results); esta vista lee sus reportes. Para lanzarlas desde aquí usa el dashboard de Cloudflare.`,
+        });
+      }
       if (req.method === 'POST' && url.pathname === '/api/runs') {
         if (current)
           return json(res, 409, { error: 'Ya hay una ejecución en curso', running: current.run.id });
@@ -317,6 +327,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method !== 'GET') return json(res, 405, { error: 'Método no permitido' });
     if (parts[0] === 'runs') return serveStatic(res, RUNS_DIR, parts.slice(1).join('/'));
     if (parts[0] === 'data') return json(res, 404, { error: 'No encontrado' });
+    if (parts[0] === 'qa') return serveStatic(res, QA_DATA_DIR, parts.slice(1).join('/'));
     return serveStatic(res, PUBLIC_DIR, parts.join('/'));
   } catch (err) {
     if (!res.headersSent) json(res, 500, { error: err.message });
