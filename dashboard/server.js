@@ -10,6 +10,7 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { normalizeRequest, playwrightArgs, k6Args, findSuite } from './public/js/catalog.js';
 import { summarizePlaywright, summarizeK6, readJson, stripAnsi } from './lib/summarize.js';
+import { isAllowedSourcePath } from './public/js/code-model.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -38,6 +39,7 @@ const MIME = {
   '.webm': 'video/webm',
   '.zip': 'application/zip',
   '.txt': 'text/plain; charset=utf-8',
+  '.log': 'text/plain; charset=utf-8',
   '.ico': 'image/x-icon',
   '.woff2': 'font/woff2',
 };
@@ -247,6 +249,39 @@ function isTrusted(req) {
   return (req.headers['content-type'] || '').startsWith('application/json');
 }
 
+/** Archivos del repo de pruebas que el explorador puede mostrar (mismas reglas que el Worker). */
+function qaTree() {
+  const files = [];
+  const walk = (rel) => {
+    const abs = path.join(QA_REPO_DIR, rel);
+    if (!fs.existsSync(abs)) return;
+    for (const e of fs.readdirSync(abs, { withFileTypes: true })) {
+      const p = `${rel}/${e.name}`;
+      if (e.isDirectory() && !e.name.startsWith('.') && e.name !== 'node_modules') walk(p);
+      else if (e.isFile() && isAllowedSourcePath(p))
+        files.push({ path: p, size: fs.statSync(path.join(abs, e.name)).size });
+    }
+  };
+  for (const dir of ['features', 'src', 'perf', 'requirements']) walk(dir);
+  return { repo: null, ref: 'local', files };
+}
+
+/** Evidencia local: solo archivos dentro de test-results/ o reports/ del repo de pruebas. */
+function serveEvidence(res, absPath) {
+  const file = path.resolve(String(absPath || ''));
+  const allowed = ['test-results', 'reports'].map((d) => path.join(QA_REPO_DIR, d) + path.sep);
+  if (!allowed.some((dir) => file.startsWith(dir)) || !fs.existsSync(file)) {
+    return json(res, 404, { error: 'No encontrado' });
+  }
+  const ext = path.extname(file).toLowerCase();
+  res.writeHead(200, {
+    'Content-Type': MIME[ext] || 'application/octet-stream',
+    'Cache-Control': 'no-cache',
+    ...(ext === '.zip' ? { 'Access-Control-Allow-Origin': 'https://trace.playwright.dev' } : {}),
+  });
+  fs.createReadStream(file).pipe(res);
+}
+
 function serveStatic(res, baseDir, relPath) {
   const file = path.resolve(baseDir, `.${path.posix.normalize(`/${relPath}`)}`);
   if (!file.startsWith(baseDir + path.sep) && file !== baseDir) return json(res, 403, { error: 'Prohibido' });
@@ -277,6 +312,26 @@ const server = http.createServer(async (req, res) => {
           repo: null,
           canRun: false,
           reason: `En modo local ejecuta las pruebas en ${QA_REPO_DIR} (npm test && npm run results); esta vista lee sus reportes. Para lanzarlas desde aquí usa el dashboard de Cloudflare.`,
+        });
+      }
+      if (req.method === 'GET' && url.pathname === '/api/qa/tree') return json(res, 200, qaTree());
+      if (req.method === 'GET' && url.pathname === '/api/qa/source') {
+        const rel = url.searchParams.get('path');
+        if (!isAllowedSourcePath(rel)) return json(res, 400, { error: 'Ruta no permitida' });
+        const file = path.join(QA_REPO_DIR, rel);
+        if (!fs.existsSync(file)) return json(res, 404, { error: 'No encontrado' });
+        res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-cache' });
+        return fs.createReadStream(file).pipe(res);
+      }
+      if (req.method === 'GET' && url.pathname === '/api/qa/file') {
+        return serveEvidence(res, url.searchParams.get('path'));
+      }
+      if (req.method === 'GET' && url.pathname === '/api/live') {
+        return json(res, 200, {
+          repo: null,
+          runs: [],
+          unsupported:
+            'En modo local las ejecuciones del framework se siguen en vivo desde la vista Framework. El CI en vivo está en el dashboard de Cloudflare.',
         });
       }
       if (req.method === 'POST' && url.pathname === '/api/runs') {

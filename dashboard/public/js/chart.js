@@ -77,6 +77,7 @@ export function renderChart(container, tooltip, runs, describe, onSelect) {
 
   const slot = plotW / runs.length;
   const barW = Math.max(4, Math.min(28, slot * 0.6));
+  const sameDay = new Set(runs.map((r) => String(r.finishedAt || r.startedAt).slice(0, 10))).size === 1;
   const labelEvery = Math.ceil(runs.length / Math.max(1, Math.floor(plotW / 70)));
 
   runs.forEach((run, i) => {
@@ -104,7 +105,11 @@ export function renderChart(container, tooltip, runs, describe, onSelect) {
 
     if (i % labelEvery === 0 || i === runs.length - 1) {
       const t = el('text', { x: cx, y: H - 8, 'text-anchor': 'middle' }, svg);
-      t.textContent = shortDate(run.finishedAt || run.startedAt);
+      const iso = run.finishedAt || run.startedAt;
+      t.textContent =
+        sameDay && iso
+          ? new Date(iso).toLocaleTimeString('es', { hour: '2-digit', minute: '2-digit' })
+          : shortDate(iso);
     }
 
     const show = () => {

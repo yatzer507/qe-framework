@@ -1,8 +1,23 @@
 # Dashboard web
 
-Una página para **lanzar** cualquier suite del framework y **ver el historial** de resultados
-(tendencia de pasadas/fallidas/inestables, KPIs, fallos con su error y enlaces a los reportes
-de Playwright, Allure y k6).
+Una página para **ver la calidad** de las historias de Jira, **explorar los casos** (Gherkin, código y ejecución con
+evidencia), **seguir el CI en vivo** y **lanzar** cualquier suite del framework.
+
+Menú lateral con siete vistas: **Resumen**, **Historias de Jira**, **Casos y código**, **Ejecuciones**, **Diseño y riesgo**,
+**Ejecutar o generar** y **Framework**. Arriba a la derecha: tema **claro, oscuro o según el sistema** y vista **compacta**
+(se recuerdan en el navegador). Funciona en el celular (el menú se abre con el botón ☰).
+
+## De dónde salen las ideas
+
+| Referencia                | Qué tomamos                                                                                  |
+| ------------------------- | -------------------------------------------------------------------------------------------- |
+| Allure                    | Resumen con estado, tendencia por ejecución y detalle por prueba con adjuntos                |
+| ReportPortal              | Fallos por causa (bug del producto, prueba rota, ambiente, inestable) y salud por componente |
+| Currents                  | Explorador de pruebas, más lentas, inestables y error con trace/video al lado                |
+| Datadog Test Optimization | Historial por prueba (pasa/falla en cada ejecución) y vista de pipeline en vivo              |
+
+Y las reglas de visualización de datos: un solo eje por gráfico, colores por rol (estado vs. serie), leyenda y valores
+visibles (nunca solo color), tooltip al pasar el mouse o con el teclado, y modo oscuro con sus propios tonos.
 
 La misma página funciona de dos formas:
 
@@ -83,7 +98,12 @@ dashboard/
 ├── public/              # la página (HTML, CSS y JS sin build; es lo que se publica en Pages)
 │   └── js/
 │       ├── catalog.js   # suites, navegadores, entornos y cómo se convierten en comandos
-│       ├── app.js       # interfaz: formulario, KPIs, gráfico e historial
+│       ├── app.js       # menú lateral y vistas; vista Framework: formulario, KPIs, gráfico e historial
+│       ├── theme-boot.js / theme.js  # tema claro/oscuro/sistema y densidad (sin parpadeo)
+│       ├── qa.js / qa-model.js       # vistas de calidad y sus métricas (funciones puras con pruebas)
+│       ├── explorer.js / code-model.js  # casos y código: Gherkin, pasos, evidencia (funciones puras con pruebas)
+│       ├── live.js      # CI en vivo y logs
+│       ├── viz.js       # líneas con cursor, sparklines, barras segmentadas y ordenadas
 │       ├── chart.js     # gráfico de barras apiladas en SVG
 │       ├── source-local.js       # habla con server.js
 │       └── source-cloudflare.js  # habla con el Worker
@@ -95,6 +115,28 @@ dashboard/
 
 Para agregar una suite nueva basta con sumarla a `SUITES` en `public/js/catalog.js` (y a las
 opciones de `suite` en `dashboard.yml` si se quiere lanzar desde GitHub).
+
+## Vistas de calidad (repo de pruebas)
+
+- **Resumen**: veredicto de salida (semáforo), KPIs con mini tendencia, tendencia de éxito / riesgo cubierto /
+  automatización / inestables, resultados por ejecución, mezcla de pruebas por tipo (pirámide), resultados por navegador y
+  proyecto, diseño de casos (positivos, negativos, borde; automatizados vs. manuales), qué atender, fallos por causa
+  (`qa/triage.json`), escenarios más lentos, inestables y p95 de k6.
+- **Casos y código**: lista de historias y escenarios con su resultado (buscador y filtros por resultado y tipo). Por escenario:
+  - _Gherkin_: el `.feature` con el escenario resaltado, o solo el escenario y sus antecedentes.
+  - _Código_: cada paso con la definición `Given/When/Then` que lo implementa (archivo y línea, enlace a GitHub) y los page
+    objects o clientes de API que usa; los pasos sin implementar se marcan.
+  - _Ejecución_: resultado por navegador/proyecto, duración, reintentos, error, captura, video, **trace en
+    [trace.playwright.dev](https://trace.playwright.dev)** y logs (consola, red, API).
+  - _Historial_: pasa/falla del escenario en cada ejecución publicada.
+  - Opciones: archivo completo o solo el escenario, números de línea, ajuste de líneas y código de todos los pasos.
+- **Ejecuciones**: **CI en vivo** de GitHub Actions (repo de pruebas o framework): jobs y pasos con su duración en una línea
+  de tiempo, refresco cada 5 s mientras algo corre, y el **log de cada job** con filtro, solo errores y hora. GitHub entrega
+  el log cuando el job termina; mientras corre se ven los pasos. Debajo, las ejecuciones publicadas.
+
+El código se lee del repo de pruebas por el Worker (`/api/qa/tree`, `/api/qa/source`, solo `features/`, `src/`, `perf/` y
+`requirements/`); el CI en vivo por `/api/live` y `/api/live/log`. La evidencia la publica el CI del repo de pruebas en
+`qa/runs/<id>/evidencias/` de su rama `dashboard-data` (últimas 10 ejecuciones; el resto queda 30 días en Actions).
 
 ## Pestaña "Historias de Jira"
 

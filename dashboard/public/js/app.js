@@ -10,7 +10,10 @@ import {
 import { detectBackend, createLocalSource } from './source-local.js';
 import { createCloudflareSource, getKey, setKey } from './source-cloudflare.js';
 import { renderChart, renderLegend, escapeHtml, SERIES } from './chart.js';
-import { initQa, refreshQa } from './qa.js';
+import { initQa, refreshQa, qaState } from './qa.js';
+import { initTheme, onThemeChange } from './theme.js';
+import { initExplorer, refreshExplorer, openScenario } from './explorer.js';
+import { initLive, setLiveActive, refreshLive } from './live.js';
 
 const $ = (id) => document.getElementById(id);
 const POLL_MS = 15_000;
@@ -56,10 +59,11 @@ async function init() {
   bindEvents();
   if (source.needsKey) updateKeyButton();
 
-  bindTabs();
+  bindViews();
   await refresh();
   if (source.running) followRun(source.running);
   window.addEventListener('resize', debounce(renderChartArea, 150));
+  onThemeChange(renderChartArea);
 }
 
 function fillForm() {
@@ -134,33 +138,96 @@ function bindEvents() {
     });
 }
 
-// ---------------------------------------------------------------- pestañas
+// ---------------------------------------------------------------- vistas (menú lateral)
 
-let qaReady = false;
+const VIEWS = {
+  resumen: 'Resumen de calidad',
+  historias: 'Historias de Jira',
+  casos: 'Casos de prueba y código',
+  ejecuciones: 'Ejecuciones',
+  diseno: 'Diseño y riesgo',
+  lanzar: 'Ejecutar o generar',
+  framework: 'Framework base',
+};
+/** Enlaces viejos (#qa) siguen funcionando. */
+const ALIASES = { qa: 'historias' };
 
-function bindTabs() {
-  const select = async (name) => {
-    for (const tab of ['framework', 'qa']) {
-      $(`tab-${tab}`).setAttribute('aria-selected', String(tab === name));
-      $(`view-${tab}`).classList.toggle('hidden', tab !== name);
-    }
-    if (name === 'qa' && !qaReady) {
-      qaReady = true;
-      await initQa({ getKey, openKeyDialog, needsKey: () => !!source.needsKey });
-    }
-    if (location.hash !== `#${name}`) history.replaceState(null, '', `#${name}`);
-  };
-  $('tab-framework').addEventListener('click', () => select('framework'));
-  $('tab-qa').addEventListener('click', () => select('qa'));
-  $('refresh-btn').addEventListener('click', () => qaReady && refreshQa());
-  // Flechas izquierda/derecha entre pestañas (patrón de tabs accesible)
-  document.querySelector('.tabs').addEventListener('keydown', (e) => {
-    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
-    const next = document.activeElement.id === 'tab-qa' ? 'framework' : 'qa';
-    $(`tab-${next}`).focus();
-    select(next);
+let qaReady = null;
+let explorerReady = false;
+let current = null;
+
+function ensureQa() {
+  qaReady ??= initQa({
+    getKey,
+    openKeyDialog,
+    needsKey: () => !!source.needsKey,
+    openScenario: goToScenario,
   });
-  if (location.hash === '#qa') select('qa');
+  return qaReady;
+}
+
+/** Abre un escenario en el explorador de casos (desde Historias, Resumen o Ejecuciones). */
+async function goToScenario(storyKey, name, tab) {
+  location.hash = 'casos';
+  await selectView('casos');
+  openScenario(storyKey, name, tab);
+}
+
+async function selectView(raw) {
+  const name = VIEWS[ALIASES[raw] || raw] ? ALIASES[raw] || raw : 'resumen';
+  current = name;
+  for (const view of Object.keys(VIEWS)) {
+    $(`view-${view}`).classList.toggle('hidden', view !== name);
+  }
+  for (const link of document.querySelectorAll('.nav-item')) {
+    if (link.dataset.view === name) link.setAttribute('aria-current', 'page');
+    else link.removeAttribute('aria-current');
+  }
+  $('view-title').textContent = VIEWS[name];
+  document.title = `${VIEWS[name]} · QE Dashboard`;
+  closeMenu();
+  // El aviso "sin datos" y el repo de pruebas solo aplican a las vistas de calidad.
+  const isQa = name !== 'framework';
+  $('qa-repo').classList.toggle('hidden', !isQa);
+  if (!isQa) $('qa-empty').classList.add('hidden');
+  setLiveActive(name === 'ejecuciones');
+  if (isQa) await ensureQa();
+  if (name === 'casos' && !explorerReady) {
+    explorerReady = true;
+    await initExplorer({ getState: qaState, mode: source.mode });
+  }
+  if (name === 'framework') renderChartArea();
+}
+
+function closeMenu() {
+  document.body.classList.remove('menu-open');
+  $('menu-btn').setAttribute('aria-expanded', 'false');
+}
+
+function bindViews() {
+  initTheme();
+  initLive({ mode: source.mode, onScenario: goToScenario });
+  window.addEventListener('hashchange', () => selectView(location.hash.slice(1)));
+  $('menu-btn').addEventListener('click', () => {
+    const open = !document.body.classList.contains('menu-open');
+    document.body.classList.toggle('menu-open', open);
+    $('menu-btn').setAttribute('aria-expanded', String(open));
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') closeMenu();
+  });
+  // Clic fuera del menú (en el fondo oscurecido) lo cierra en pantallas chicas.
+  document.addEventListener('click', (e) => {
+    if (document.body.classList.contains('menu-open') && !e.target.closest('#sidebar, #menu-btn'))
+      closeMenu();
+  });
+  $('refresh-btn').addEventListener('click', async () => {
+    if (!qaReady) return;
+    await refreshQa();
+    if (explorerReady) refreshExplorer();
+    if (current === 'ejecuciones') refreshLive();
+  });
+  selectView(location.hash.slice(1) || 'resumen');
 }
 
 // ---------------------------------------------------------------- acciones
