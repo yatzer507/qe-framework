@@ -1,0 +1,1 @@
+{"id":"6f45b6673e9ec208bf89ddab0f90c283.259864bbb84e0941359ea9e4c0db04ac","fullName":"api/auth.spec.ts › API - Autenticación › sin token el recurso protegido devuelve 401 @regression @security","name":"sin token el recurso protegido devuelve 401 @regression @security","status":"passed","testResultsByEnv":{"default":"52db78e40fa3976bec18786d7849ca1e"}}
