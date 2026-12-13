@@ -18,3 +18,5 @@ local.log
 dashboard-data/
 # Estado local de wrangler (wrangler dev)
 .wrangler/
+# Configuración personal de Claude Code (k6 x agent init la escribe)
+.claude/settings.local.json

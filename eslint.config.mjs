@@ -16,6 +16,8 @@ export default tseslint.config(
       'test-results',
       'playwright-report',
       'k6/results',
+      // Skills oficiales de k6 (k6 x agent init): plantillas de terceros
+      '.claude/skills',
     ],
   },
   js.configs.recommended,
