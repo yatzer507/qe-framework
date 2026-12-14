@@ -57,7 +57,7 @@
     "@faker-js/faker": "^10.6.0",
     "@playwright/test": "^1.66.0",
     "@secretlint/secretlint-rule-preset-recommend": "^13.1.0",
-    "@types/node": "^22.20.8",
+    "@types/node": "^26.6.12",
     "allure": "^3.34.1",
     "allure-playwright": "^3.16.0",
     "browserstack-node-sdk": "^1.81.7",
