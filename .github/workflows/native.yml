@@ -1,0 +1,113 @@
+# App nativa en dispositivos reales (BrowserStack App Automate) o en simulador iOS (macOS). Solo manual.
+# BrowserStack requiere los secrets BROWSERSTACK_USERNAME y BROWSERSTACK_ACCESS_KEY; sin ellos el job se salta con un aviso.
+# La app: el id bs:// (o custom_id) que devuelve `npm run native:upload`, o la variable de repo NATIVE_APP_ANDROID / NATIVE_APP_IOS.
+name: App nativa
+
+on:
+  workflow_dispatch:
+    inputs:
+      destino:
+        description: Dónde correr
+        default: browserstack
+        type: choice
+        options: [browserstack, simulador-ios]
+      plataforma:
+        description: Plataforma (en BrowserStack)
+        default: android
+        type: choice
+        options: [android, ios]
+      app:
+        description: App en BrowserStack (bs://... o custom_id). Vacío = la app de demostración (solo Android)
+        default: ''
+        type: string
+      red:
+        description: Perfil de red de BrowserStack (p. ej. 3g-umts-good, no-network). Vacío = red normal
+        default: ''
+        type: string
+      grep:
+        description: Filtrar pruebas por texto o tag (p. ej. @smoke). Vacío = todas
+        default: ''
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  browserstack:
+    name: Dispositivos reales (${{ inputs.plataforma }})
+    if: ${{ inputs.destino == 'browserstack' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      BROWSERSTACK_USERNAME: ${{ secrets.BROWSERSTACK_USERNAME }}
+      BROWSERSTACK_ACCESS_KEY: ${{ secrets.BROWSERSTACK_ACCESS_KEY }}
+      BUILD_NUMBER: ${{ github.run_number }}
+      NATIVE_PLATFORM: ${{ inputs.plataforma }}
+      NATIVE_NETWORK_PROFILE: ${{ inputs.red }}
+      NATIVE_APP_ANDROID: ${{ inputs.plataforma == 'android' && (inputs.app || vars.NATIVE_APP_ANDROID) || '' }}
+      NATIVE_APP_IOS: ${{ inputs.plataforma == 'ios' && (inputs.app || vars.NATIVE_APP_IOS) || '' }}
+      GREP: ${{ inputs.grep }}
+    steps:
+      - name: Verificar credenciales
+        id: creds
+        run: |
+          if [ -z "$BROWSERSTACK_USERNAME" ] || [ -z "$BROWSERSTACK_ACCESS_KEY" ]; then
+            echo "::warning::Faltan los secrets de BrowserStack. Agrégalos en Settings > Secrets and variables > Actions."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/checkout@v5
+        if: steps.creds.outputs.ready == 'true'
+      - uses: actions/setup-node@v5
+        if: steps.creds.outputs.ready == 'true'
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+        if: steps.creds.outputs.ready == 'true'
+      - name: App de demostración si no se indicó una
+        if: steps.creds.outputs.ready == 'true' && env.NATIVE_APP_ANDROID == '' && env.NATIVE_APP_IOS == ''
+        run: npm run native:app
+      - name: Pruebas en BrowserStack
+        if: steps.creds.outputs.ready == 'true'
+        run: |
+          if [ -n "$GREP" ]; then
+            npm run test:native:browserstack -- --mochaOpts.grep "$GREP"
+          else
+            npm run test:native:browserstack
+          fi
+      - uses: ./.github/actions/upload-results
+        if: ${{ !cancelled() && steps.creds.outputs.ready == 'true' }}
+        with:
+          name: native-browserstack-${{ inputs.plataforma }}
+
+  simulador-ios:
+    name: Simulador iOS (macOS)
+    if: ${{ inputs.destino == 'simulador-ios' }}
+    runs-on: macos-latest
+    timeout-minutes: 60
+    env:
+      GREP: ${{ inputs.grep }}
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - run: npm ci
+      - name: Driver XCUITest y app de demostración (build de simulador)
+        run: |
+          npx appium driver install xcuitest
+          npm run native:app -- ios
+      - name: Pruebas en el simulador
+        run: |
+          if [ -n "$GREP" ]; then
+            npm run test:native:ios -- --mochaOpts.grep "$GREP"
+          else
+            npm run test:native:ios
+          fi
+      - uses: ./.github/actions/upload-results
+        if: ${{ !cancelled() }}
+        with:
+          name: native-ios-simulador

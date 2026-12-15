@@ -17,6 +17,7 @@
   "include": ["**/*.ts", "**/*.js"],
   "exclude": [
     "node_modules",
+    "native",
     "k6",
     "dashboard",
     "dashboard-data",

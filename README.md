@@ -2,15 +2,16 @@
 
 Framework de QA para pruebas **funcionales** con Playwright (TypeScript y JavaScript) y de **rendimiento** con k6, con CI en GitHub Actions y reportes HTML y Allure.
 
-| Tipo de prueba                                                          | Herramienta                     | Dónde                      | Comando                     |
-| ----------------------------------------------------------------------- | ------------------------------- | -------------------------- | --------------------------- |
-| UI / E2E (Chromium, Firefox, WebKit)                                    | Playwright                      | `tests/e2e`                | `npm run test:e2e`          |
-| API y contratos                                                         | Playwright + Zod                | `tests/api`                | `npm run test:api`          |
-| Regresión visual                                                        | Playwright (`toHaveScreenshot`) | `tests/visual`             | `npm run test:visual`       |
-| Accesibilidad (WCAG 2.1 AA)                                             | axe-core                        | `tests/a11y`               | `npm run test:a11y`         |
-| Mobile (emulación)                                                      | Playwright (Pixel 7, iPhone 15) | `tests/mobile` + `@mobile` | `npm run test:mobile`       |
-| Mobile y navegadores reales                                             | BrowserStack (solo configurado) | `browserstack.yml`         | `npm run test:browserstack` |
-| Rendimiento: smoke, carga, estrés, picos, resistencia, punto de quiebre | k6                              | `k6/`                      | `npm run k6:<escenario>`    |
+| Tipo de prueba                                                          | Herramienta                                                         | Dónde                      | Comando                     |
+| ----------------------------------------------------------------------- | ------------------------------------------------------------------- | -------------------------- | --------------------------- |
+| UI / E2E (Chromium, Firefox, WebKit)                                    | Playwright                                                          | `tests/e2e`                | `npm run test:e2e`          |
+| API y contratos                                                         | Playwright + Zod                                                    | `tests/api`                | `npm run test:api`          |
+| Regresión visual                                                        | Playwright (`toHaveScreenshot`)                                     | `tests/visual`             | `npm run test:visual`       |
+| Accesibilidad (WCAG 2.1 AA)                                             | axe-core                                                            | `tests/a11y`               | `npm run test:a11y`         |
+| Mobile (emulación)                                                      | Playwright (Pixel 7, iPhone 15)                                     | `tests/mobile` + `@mobile` | `npm run test:mobile`       |
+| Mobile y navegadores reales                                             | BrowserStack (solo configurado)                                     | `browserstack.yml`         | `npm run test:browserstack` |
+| App nativa o híbrida (Android, iOS)                                     | WebdriverIO + Appium 4 (local, emulador, BrowserStack App Automate) | `native/`                  | `npm run test:native`       |
+| Rendimiento: smoke, carga, estrés, picos, resistencia, punto de quiebre | k6                                                                  | `k6/`                      | `npm run k6:<escenario>`    |
 
 Guía para agregar pruebas nuevas: [docs/GUIA.md](docs/GUIA.md).
 Cómo llevarlo a AWS, Bitbucket u otros CI y endurecer la seguridad (documentado, no implementado): [docs/MIGRACION.md](docs/MIGRACION.md).
@@ -110,6 +111,7 @@ El resultado completo de axe queda adjunto en cada prueba del reporte.
 
 - **Emulación** (listo): proyectos `mobile-chrome` (Pixel 7) y `mobile-safari` (iPhone 15). Corren `tests/mobile` y las pruebas de `tests/e2e` marcadas con `@mobile`.
 - **BrowserStack** (solo configurado): dispositivos y navegadores en `browserstack.yml`. Para activarlo, define `BROWSERSTACK_USERNAME` y `BROWSERSTACK_ACCESS_KEY` en `.env` (local) o como secrets del repo (CI) y ejecuta `npm run test:browserstack` o el workflow **BrowserStack**.
+- **App nativa o híbrida** (`.apk`, `.ipa`): WebdriverIO + Appium 4 en `native/`, con Screen Objects y datos por alias. Corre en emulador Android (CI de cada PR), simulador iOS (macOS) o dispositivos reales de BrowserStack App Automate. Guía: [docs/NATIVO.md](docs/NATIVO.md).
 
 ## Rendimiento (k6)
 
@@ -140,6 +142,7 @@ Cada ejecución deja en `k6/results/` un reporte HTML, el JSON completo y un JUn
 | **CI** (`ci.yml`)                             | Cada PR y push a `main`                     | Lint, tipos y formato; API; E2E por navegador; mobile; accesibilidad; visual; k6 smoke; reporte Allure unificado |
 | **Nightly** (`nightly.yml`)                   | Lunes a viernes 06:00 UTC, o manual         | Regresión completa en todos los proyectos; k6 con el escenario que elijas                                        |
 | **BrowserStack** (`browserstack.yml`)         | Manual                                      | Dispositivos reales; se salta con un aviso si faltan los secrets                                                 |
+| **App nativa** (`native.yml`)                 | Manual                                      | App nativa en BrowserStack App Automate o en simulador iOS                                                       |
 | **Dashboard** (`dashboard.yml`)               | Manual o desde el dashboard web             | Corre la suite elegida y publica resultados y reportes en la rama `dashboard-data`                               |
 | **Deploy dashboard** (`deploy-dashboard.yml`) | Cambios en `dashboard/` en `main`, o manual | Despliega el dashboard en Cloudflare Workers                                                                     |
 

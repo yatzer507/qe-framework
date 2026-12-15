@@ -20,3 +20,8 @@ dashboard-data/
 .wrangler/
 # Configuración personal de Claude Code (k6 x agent init la escribe)
 .claude/settings.local.json
+# Apps nativas (.apk/.ipa): pesan y pueden ser privadas; se pasan por ruta o se suben a BrowserStack
+apps/
+*.apk
+*.aab
+*.ipa

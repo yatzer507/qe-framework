@@ -1,0 +1,10 @@
+{
+  "$comment": "Alias de datos para la app nativa. La app de demostración acepta cualquier correo válido con al menos 8 caracteres de clave; con tu app, cambia estos valores o usa ${VARIABLE}.",
+  "estandar": {
+    "email": "${NATIVE_USER_EMAIL:-cliente.demo@example.com}",
+    "password": "${NATIVE_USER_PASSWORD:-Clave2026!}"
+  },
+  "correoInvalido": { "email": "cliente.demo", "password": "Clave2026!" },
+  "claveCorta": { "email": "cliente.demo@example.com", "password": "Clave26" },
+  "claveMinima": { "email": "cliente.demo@example.com", "password": "Clave26!" }
+}
