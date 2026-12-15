@@ -38,4 +38,8 @@ export const sharedConfig: Omit<WebdriverIO.Config, 'capabilities'> = {
   afterTest: async (_test, _context, result) => {
     await attachEvidence(result.passed);
   },
+  // Un beforeEach que falla no pasa por afterTest: sin esto no habría evidencia del motivo.
+  afterHook: async (_test, _context, result) => {
+    if (result.error) await attachEvidence(false);
+  },
 };

@@ -30,4 +30,14 @@ export const NativeAlert = {
     const ok = byText(button);
     if (await ok.isExisting()) await ok.click();
   },
+
+  /**
+   * Android, recién encendido el emulador, puede mostrar "X no responde" (ANR) encima de la app.
+   * "Esperar" lo cierra sin matar ningún proceso. No aplica en iOS.
+   */
+  async dismissSystemDialogs(): Promise<void> {
+    if (!driver.isAndroid) return;
+    const wait = $('id=android:id/aerr_wait');
+    if (await wait.isExisting()) await wait.click();
+  },
 };
