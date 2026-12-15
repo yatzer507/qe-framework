@@ -1,38 +1,33 @@
 import { $, driver } from '@wdio/globals';
 
 /**
- * Diálogo nativo del sistema (Alert de Android o UIAlertController de iOS).
- * Android expone el título y el mensaje como elementos; en iOS se lee con el endpoint de alertas de Appium.
+ * Diálogo de la app o del sistema (Alert de Android, UIAlertController de iOS).
+ * Se reconoce por sus textos visibles y no por ids internos: así sirve igual con Alert nativo, diálogos de
+ * Material o de Expo, en Android e iOS.
  */
+const byText = (text: string) =>
+  driver.isAndroid
+    ? $(`android=new UiSelector().text("${text}")`)
+    : $(`-ios predicate string:label == "${text}" OR value == "${text}"`);
+
 export const NativeAlert = {
-  async waitForDisplayed(timeout = 15_000): Promise<void> {
-    if (driver.isAndroid) {
-      await $('id=android:id/alertTitle').waitForDisplayed({ timeout });
-      return;
-    }
-    await driver.waitUntil(async () => await $('-ios class chain:**/XCUIElementTypeAlert').isExisting(), {
-      timeout,
-      timeoutMsg: 'No apareció el diálogo del sistema',
-    });
+  /** Texto (título, mensaje o botón) dentro del diálogo, para aserciones con expect. */
+  withText(text: string) {
+    return byText(text);
   },
 
-  async text(): Promise<{ title: string; message: string }> {
-    await this.waitForDisplayed();
-    if (driver.isAndroid) {
-      return {
-        title: await $('id=android:id/alertTitle').getText(),
-        message: await $('id=android:id/message').getText(),
-      };
-    }
-    const [title = '', ...rest] = (await driver.getAlertText()).split('\n');
-    return { title, message: rest.join('\n') };
+  /** Espera a que el diálogo muestre el texto (título o mensaje). */
+  async waitForText(text: string, timeout = 15_000): Promise<void> {
+    await byText(text).waitForDisplayed({ timeout, timeoutMsg: `No apareció el diálogo con "${text}"` });
   },
 
-  async accept(): Promise<void> {
-    if (driver.isAndroid) {
-      await $('id=android:id/button1').click();
-      return;
-    }
-    await driver.acceptAlert();
+  async accept(button = 'OK'): Promise<void> {
+    await byText(button).click();
+  },
+
+  /** Cierra un diálogo que haya quedado abierto (por una prueba anterior que falló) sin fallar si no hay. */
+  async dismissIfPresent(button = 'OK'): Promise<void> {
+    const ok = byText(button);
+    if (await ok.isExisting()) await ok.click();
   },
 };

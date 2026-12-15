@@ -15,9 +15,8 @@ describe('App nativa: inicio de sesión @native', () => {
     await addSeverity('critical');
     await LoginScreen.login(nativeUser('estandar'));
 
-    const alert = await NativeAlert.text();
-    expect(alert.title).toBe(messages.login.exitoTitulo);
-    expect(alert.message).toBe(messages.login.exitoMensaje);
+    await expect(NativeAlert.withText(messages.login.exitoTitulo)).toBeDisplayed();
+    await expect(NativeAlert.withText(messages.login.exitoMensaje)).toBeDisplayed();
     await NativeAlert.accept();
   });
 
@@ -33,7 +32,7 @@ describe('App nativa: inicio de sesión @native', () => {
 
   it('acepta una clave de exactamente 8 caracteres @regression', async () => {
     await LoginScreen.login(nativeUser('claveMinima'));
-    expect((await NativeAlert.text()).title).toBe(messages.login.exitoTitulo);
+    await expect(NativeAlert.withText(messages.login.exitoMensaje)).toBeDisplayed();
     await NativeAlert.accept();
   });
 
