@@ -88,6 +88,14 @@ npm run test:native           # necesita un emulador encendido (adb devices) y A
 Referencias: [simular red](https://www.browserstack.com/docs/app-automate/appium/test-real-user-conditions/simulate-network-conditions),
 [WebdriverIO en App Automate](https://www.browserstack.com/docs/app-automate/appium/getting-started/nodejs/webdriverio/integrate-your-tests).
 
+## Problemas conocidos
+
+- Emulador Android recién encendido: puede mostrar "X no responde" encima de la app. `TabBar.open` lo cierra con
+  "Esperar" (`NativeAlert.dismissSystemDialogs`).
+- Acentos y eñes: UiAutomator2 no los escribe de forma fiable en un campo de React Native del emulador. Usa datos
+  ASCII en los campos o pruébalos en dispositivos reales de BrowserStack.
+- Un `beforeEach` que falla también deja captura y árbol de la pantalla (`afterHook`); en el CI el árbol sale en el log.
+
 ## Pruebas desde Jira
 
 En `qalidai-tests` los escenarios nativos se escriben en los mismos `.feature` en español con el tag `@native`, y

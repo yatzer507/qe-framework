@@ -23,10 +23,11 @@ describe('App nativa: formularios @native', () => {
   });
 
   it('conserva lo escrito al pasar la app a segundo plano y volver @regression', async () => {
-    await FormsScreen.type('Sigue aquí');
+    // Texto ASCII: UiAutomator2 no escribe de forma fiable acentos en un TextInput de React Native del emulador.
+    await FormsScreen.type('Sigue aqui');
     // Prueba propia de móvil: el sistema pausa la app y la reanuda (ciclo de vida nativo).
     await driver.execute('mobile: backgroundApp', { seconds: 3 });
     await FormsScreen.waitForDisplayed();
-    await expect(FormsScreen.inputResult).toHaveText('Sigue aquí');
+    await expect(FormsScreen.inputResult).toHaveText('Sigue aqui');
   });
 });
