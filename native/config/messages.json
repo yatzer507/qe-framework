@@ -1,0 +1,18 @@
+{
+  "$comment": "Textos que muestra la app de demostración (en inglés). Si cambias de app, cambia solo este archivo y las pantallas.",
+  "login": {
+    "exitoTitulo": "Success",
+    "exitoMensaje": "You are logged in!",
+    "correoInvalido": "Please enter a valid email address",
+    "claveCorta": "Please enter at least 8 characters",
+    "clavesDistintas": "Please enter the same password"
+  },
+  "registro": {
+    "exitoTitulo": "Signed Up!",
+    "exitoMensaje": "You successfully signed up!"
+  },
+  "formularios": {
+    "interruptorApagado": "Click to turn the switch ON",
+    "interruptorEncendido": "Click to turn the switch OFF"
+  }
+}

@@ -1,0 +1,11 @@
+{
+  "$comment": "Dispositivos reales de BrowserStack App Automate por plataforma. Lista completa: https://www.browserstack.com/list-of-browsers-and-platforms/app_automate. Ajusta según tu plan (cada dispositivo usa un paralelo).",
+  "android": [
+    { "deviceName": "Samsung Galaxy S24", "platformVersion": "14.0" },
+    { "deviceName": "Google Pixel 8", "platformVersion": "14.0" }
+  ],
+  "ios": [
+    { "deviceName": "iPhone 15", "platformVersion": "17" },
+    { "deviceName": "iPad Air 13 2025", "platformVersion": "18" }
+  ]
+}
