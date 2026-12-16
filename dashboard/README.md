@@ -133,6 +133,11 @@ opciones de `suite` en `dashboard.yml` si se quiere lanzar desde GitHub).
 - **Ejecuciones**: **CI en vivo** de GitHub Actions (repo de pruebas o framework): jobs y pasos con su duración en una línea
   de tiempo, refresco cada 5 s mientras algo corre, y el **log de cada job** con filtro, solo errores y hora. GitHub entrega
   el log cuando el job termina; mientras corre se ven los pasos. Debajo, las ejecuciones publicadas.
+- **Flujo QA**: el flujo del agente de QA (17 pasos, decisión, agentes, skills, scripts y reglas duras) que el repo de
+  pruebas genera desde `config/flujo-qa.json`, `.claude/agents`, `.claude/skills` y `package.json`, y publica en
+  `qa/flujo.html` y `qa/flujo.json` (workflow "Flujo del agente de QA" en cada push a main). Se incrusta tal cual, con el
+  tema del dashboard; clic en un paso muestra qué lo implementa. En modo local se lee de `reports/flujo/` del repo de
+  pruebas (`npm run flujo:generar`).
 
 El código se lee del repo de pruebas por el Worker (`/api/qa/tree`, `/api/qa/source`, solo `features/`, `src/`, `perf/` y
 `requirements/`); el CI en vivo por `/api/live` y `/api/live/log`. La evidencia la publica el CI del repo de pruebas en
