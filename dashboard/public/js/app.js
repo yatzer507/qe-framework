@@ -14,6 +14,7 @@ import { initQa, refreshQa, qaState } from './qa.js';
 import { initTheme, onThemeChange } from './theme.js';
 import { initExplorer, refreshExplorer, openScenario } from './explorer.js';
 import { initLive, setLiveActive, refreshLive } from './live.js';
+import { showFlow } from './flow.js';
 
 const $ = (id) => document.getElementById(id);
 const POLL_MS = 15_000;
@@ -64,6 +65,9 @@ async function init() {
   if (source.running) followRun(source.running);
   window.addEventListener('resize', debounce(renderChartArea, 150));
   onThemeChange(renderChartArea);
+  onThemeChange(() => {
+    if (current === 'flujo') showFlow(flowElements());
+  });
 }
 
 function fillForm() {
@@ -146,6 +150,7 @@ const VIEWS = {
   casos: 'Casos de prueba y código',
   ejecuciones: 'Ejecuciones',
   diseno: 'Diseño y riesgo',
+  flujo: 'Flujo del agente de QA',
   lanzar: 'Ejecutar o generar',
   framework: 'Framework base',
 };
@@ -197,6 +202,11 @@ async function selectView(raw) {
     await initExplorer({ getState: qaState, mode: source.mode });
   }
   if (name === 'framework') renderChartArea();
+  if (name === 'flujo') await showFlow(flowElements());
+}
+
+function flowElements() {
+  return { frame: $('flow-frame'), empty: $('flow-empty'), open: $('flow-open') };
 }
 
 function closeMenu() {

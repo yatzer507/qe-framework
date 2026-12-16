@@ -54,6 +54,11 @@
               <path d="M12 3l9 5-9 5-9-5zM3 13l9 5 9-5" /></svg
             ><span>Diseño y riesgo</span></a
           >
+          <a href="#flujo" class="nav-item" data-view="flujo"
+            ><svg viewBox="0 0 24 24" aria-hidden="true" class="ico">
+              <path d="M4 5h6v4H4zM14 15h6v4h-6zM14 5h6v4h-6zM7 9v4h10v2M17 9v2" /></svg
+            ><span>Flujo QA</span></a
+          >
           <a href="#lanzar" class="nav-item" data-view="lanzar"
             ><svg viewBox="0 0 24 24" aria-hidden="true" class="ico">
               <path d="M12 2c3 2 5 6 5 10l-5 5-5-5c0-4 2-8 5-10zM9 18l-3 3M15 18l3 3" /></svg
@@ -397,6 +402,28 @@
                 <ul class="findings" id="qa-findings"></ul>
               </section>
             </div>
+          </main>
+
+          <main id="view-flujo" class="view hidden" aria-labelledby="view-title">
+            <section class="card flow-card" aria-labelledby="flow-title">
+              <div class="card-head">
+                <h3 id="flow-title">Agente de QA: pasos, agentes, skills y reglas</h3>
+                <a id="flow-open" class="btn small ghost hidden" target="_blank" rel="noopener"
+                  >Abrir aparte</a
+                >
+              </div>
+              <p class="run-meta">
+                Generado desde el repo de pruebas en cada push a main. Haz clic en un paso para ver qué
+                agente, skill y script lo implementa.
+              </p>
+              <p class="empty hidden" id="flow-empty"></p>
+              <iframe
+                id="flow-frame"
+                class="flow-frame hidden"
+                title="Flujo del agente de QA"
+                loading="lazy"
+              ></iframe>
+            </section>
           </main>
 
           <main id="view-lanzar" class="view hidden" aria-labelledby="view-title">

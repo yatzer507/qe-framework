@@ -2467,3 +2467,24 @@ main {
   font-weight: 650;
   letter-spacing: -0.01em;
 }
+
+/* ---------------------------------------------------------------- vista Flujo QA */
+.flow-card .card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.flow-frame {
+  display: block;
+  width: 100%;
+  height: calc(100vh - 220px);
+  min-height: 640px;
+  margin-top: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.flow-frame.hidden {
+  display: none;
+}

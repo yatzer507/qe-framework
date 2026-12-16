@@ -386,6 +386,9 @@ const server = http.createServer(async (req, res) => {
     if (parts[0] === 'data') return json(res, 404, { error: 'No encontrado' });
     if (parts[0] === 'qa' && parts[1] === 'jira.json')
       return serveStatic(res, path.join(QA_REPO_DIR, 'reports', 'jira'), 'jira.json');
+    // Flujo del agente (npm run flujo:generar en el repo de pruebas): vista "Flujo QA".
+    if (parts[0] === 'qa' && /^flujo\.(?:html|json)$/.test(parts[1] || ''))
+      return serveStatic(res, path.join(QA_REPO_DIR, 'reports', 'flujo'), parts[1]);
     if (parts[0] === 'qa') return serveStatic(res, QA_DATA_DIR, parts.slice(1).join('/'));
     return serveStatic(res, PUBLIC_DIR, parts.join('/'));
   } catch (err) {
