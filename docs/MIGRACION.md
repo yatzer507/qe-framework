@@ -46,7 +46,7 @@ Esto aplica aunque no se migre nada y es lo primero que conviene hacer al pasar 
 4. **Entornos protegidos de GitHub** (`qa`, `staging`) con revisores obligatorios para los workflows que escriben en
    Jira o despliegan el dashboard.
 5. **Rama `main` protegida**: solo por PR, CI verde, una aprobación humana. El agente nunca fusiona.
-6. **Datos**: solo datos sintéticos (ver `qa-data-steward`). Ninguna prueba ni agente apunta a producción.
+6. **Datos**: solo datos sintéticos (ver `arcon`). Ninguna prueba ni agente apunta a producción.
 
 ## 3. Modelos de Claude en Amazon Bedrock
 
