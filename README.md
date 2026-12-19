@@ -188,4 +188,4 @@ y generación de pruebas con IA a partir de claves de Jira.
 ## Línea Kiro + Jenkins
 
 Versión del flujo con Kiro CLI como agente y Jenkins como disparador desde Jira, en la rama `claude/project-thread-dmas0c`:
-[docs/JENKINS-KIRO.md](docs/JENKINS-KIRO.md) y [jenkins/](jenkins/).
+[docs/JENKINS-KIRO.md](docs/JENKINS-KIRO.md), [docs/DESDE-CERO.md](docs/DESDE-CERO.md) (proyecto nuevo de cero) y [jenkins/](jenkins/).
