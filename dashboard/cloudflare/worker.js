@@ -14,6 +14,7 @@
  */
 import { normalizeRequest, findSuite, K6_SCENARIOS } from '../public/js/catalog.js';
 import { normalizeQaRun, normalizeGenerate } from '../public/js/qa-catalog.js';
+import { engineInfo, jenkinsPayload } from '../public/js/jenkins.js';
 import { isAllowedSourcePath } from '../public/js/code-model.js';
 
 const API = 'https://api.github.com';
@@ -79,7 +80,9 @@ async function guard(request, env, url) {
   ) {
     return json(401, { error: 'Clave del dashboard incorrecta' });
   }
-  if (!env.GITHUB_TOKEN) return json(503, { error: 'Falta el secret GITHUB_TOKEN en el Worker' });
+  if (!env.GITHUB_TOKEN && !env.JENKINS_WEBHOOK_URL) {
+    return json(503, { error: 'Falta el secret GITHUB_TOKEN (o JENKINS_WEBHOOK_URL) en el Worker' });
+  }
   return null;
 }
 
@@ -102,10 +105,11 @@ async function api(request, env, url) {
   if (route === 'GET /api/qa/config') {
     return json(200, {
       repo: env.TESTS_REPO || null,
-      canRun: !!(env.TESTS_REPO && env.GITHUB_TOKEN),
+      ...engineInfo(env),
+      canRun: !!(env.TESTS_REPO && (env.GITHUB_TOKEN || env.JENKINS_WEBHOOK_URL)),
       reason: !env.TESTS_REPO
         ? 'Falta la variable TESTS_REPO en el Worker'
-        : !env.GITHUB_TOKEN
+        : !(env.GITHUB_TOKEN || env.JENKINS_WEBHOOK_URL)
           ? 'Falta el secret GITHUB_TOKEN en el Worker'
           : '',
     });
@@ -125,6 +129,7 @@ async function api(request, env, url) {
       return json(400, { error: err.message });
     }
     const isRun = route.endsWith('/runs');
+    if (!isRun && env.JENKINS_WEBHOOK_URL) return triggerJenkins(env, req);
     const workflow = isRun
       ? env.TESTS_WORKFLOW || 'ci.yml'
       : env.TESTS_GENERATE_WORKFLOW || 'generate-from-jira.yml';
@@ -163,6 +168,24 @@ async function api(request, env, url) {
     return json(201, await dispatch(env, req));
   }
   return json(404, { error: 'Ruta no encontrada' });
+}
+
+/** Lanza el agente en Jenkins por el webhook (Generic Webhook Trigger); el token viaja en el encabezado, nunca en la URL. */
+async function triggerJenkins(env, req) {
+  const res = await fetch(env.JENKINS_WEBHOOK_URL, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...(env.JENKINS_WEBHOOK_TOKEN ? { Authorization: `Bearer ${env.JENKINS_WEBHOOK_TOKEN}` } : {}),
+    },
+    body: JSON.stringify(jenkinsPayload(req)),
+  });
+  if (!res.ok) {
+    return json(502, {
+      error: `Jenkins respondió ${res.status}${res.status === 403 ? ' (revisa JENKINS_WEBHOOK_TOKEN)' : ''}`,
+    });
+  }
+  return json(201, { url: env.JENKINS_URL || null, engine: 'jenkins', ...req });
 }
 
 async function gh(env, method, path, body) {
