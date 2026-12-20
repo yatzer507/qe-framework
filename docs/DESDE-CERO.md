@@ -1,11 +1,18 @@
-# Guía desde cero: framework de QE con agentes (Kiro o Claude) y Jenkins
+# Guía desde cero: framework de QE con agentes (Kiro o Claude), Jenkins y Bitbucket
 
-Cómo montar, en un proyecto completamente nuevo, lo que hoy tienes funcionando: **tres repositorios**, agentes de IA que diseñan y
-automatizan pruebas desde Jira, y Jenkins que los dispara cuando una historia cambia de estado. Va de la creación de los repos hasta
-dejarlo funcional. Los nombres de ejemplo son `miorg/mi-app-tests`, `miorg/mi-app-agents` y `miorg/mi-app-qe`; cámbialos por los tuyos.
+Cómo montar, en un proyecto completamente nuevo, **tres repositorios en Bitbucket**, agentes de IA que diseñan y automatizan pruebas
+desde Jira, Jenkins que los dispara cuando una historia cambia de estado y **Bitbucket Pipelines** como CI (lo que en la versión de GitHub
+hacen los workflows de Actions). Va de la creación de los repos hasta dejarlo funcional. Los nombres de ejemplo son el workspace
+`miorg` y los repos `mi-app-tests`, `mi-app-agents` y `mi-app-qe`; cámbialos por los tuyos.
 
-> Estado de lo probado: los agentes cargan en Kiro CLI 3.13, las pruebas unitarias y `npm run check` pasan, y el pipeline se
-> verificó por etapas con un simulador de Kiro. Jenkins real y una corrida con modelo dependen de tu entorno y tu API key.
+> **Sin GitHub Actions.** Esta guía no usa ningún workflow de GitHub. Cada cosa que hacían los workflows se reparte así:
+> el CI, el despliegue del dashboard y las rutinas programadas pasan a **Bitbucket Pipelines** (`bitbucket-pipelines.yml`), y el
+> agente por historia lo corre **Jenkins** (el `Jenkinsfile`). Los repos de ejemplo de GitHub traen los workflows y `gh`: en la
+> sección 15 están los cambios exactos para portarlos.
+>
+> Estado de lo probado (versión de GitHub): los agentes cargan en Kiro CLI 3.13, las pruebas unitarias y `npm run check` pasan, y el
+> pipeline se verificó por etapas con un simulador de Kiro. Lo específico de Bitbucket (API de PR, token de repositorio, Pipelines) está
+> documentado pero **no se ha ejecutado contra tu workspace**; valídalo con el paso 11.
 
 ## 0. Qué vas a construir
 
@@ -17,7 +24,8 @@ Jira (historia cambia de estado)
                                                ├─ Kiro CLI headless (o Claude Code) ejecuta el agente orquestador
                                                ├─ corre las pruebas en QA y abre un PR
                                                └─ crea subtareas, evidencia y bugs en borrador en Jira
-Dashboard (Cloudflare Worker) ─► muestra resultados y puede lanzar el mismo flujo
+Bitbucket Pipelines ─► CI de los repos (npm run check, pruebas, k6) y despliegue del dashboard (Cloudflare Worker)
+Dashboard ─► muestra resultados y puede lanzar el mismo flujo en Jenkins
 ```
 
 | Repo                | Contenido                                                                         | Equivale hoy a   |
@@ -30,28 +38,35 @@ Regla de oro: los agentes y skills **solo se editan en el repo de agentes**. Los
 
 ## 1. Requisitos
 
-| Qué                               | Para qué                               | Notas                                                                                        |
-| --------------------------------- | -------------------------------------- | -------------------------------------------------------------------------------------------- |
-| Cuenta de GitHub (u organización) | Los tres repos y los PR                | Un token con `contents` y `pull requests` (escritura)                                        |
-| Jira Cloud + API token            | Leer historias, crear subtareas y bugs | Correo de la cuenta y token en <https://id.atlassian.com/manage-profile/security/api-tokens> |
-| Kiro CLI                          | Agente en modo headless                | Plan Pro, Pro+, Pro Max o Power para API key; o `kiro-cli login` con tu cuenta               |
-| (Opcional) Claude Code            | La misma línea con Claude              | `ANTHROPIC_API_KEY`                                                                          |
-| Docker y Docker Compose           | Levantar Jenkins                       | Desde un servidor o tu máquina                                                               |
-| Node 22, Git, `gh`                | Trabajo local                          | `node --version` debe decir 22 o más                                                         |
-| (Opcional) Cuenta de Cloudflare   | Dashboard y túnel hacia Jenkins        | Token de API y Account ID                                                                    |
+| Qué                             | Para qué                               | Notas                                                                                                              |
+| ------------------------------- | -------------------------------------- | ------------------------------------------------------------------------------------------------------------------ |
+| Workspace de Bitbucket Cloud    | Los tres repos, los PR y Pipelines     | Un _repository access token_ por repo (o de workspace) con permisos de repositorio y de pull requests en escritura |
+| Jira Cloud + API token          | Leer historias, crear subtareas y bugs | Correo de la cuenta y token en <https://id.atlassian.com/manage-profile/security/api-tokens>                       |
+| Kiro CLI                        | Agente en modo headless                | Plan Pro, Pro+, Pro Max o Power para API key; o `kiro-cli login` con tu cuenta                                     |
+| (Opcional) Claude Code          | La misma línea con Claude              | `ANTHROPIC_API_KEY`                                                                                                |
+| Docker y Docker Compose         | Levantar Jenkins                       | Desde un servidor o tu máquina                                                                                     |
+| Node 22 y Git                   | Trabajo local                          | `node --version` debe decir 22 o más                                                                               |
+| (Opcional) Cuenta de Cloudflare | Dashboard y túnel hacia Jenkins        | Token de API y Account ID                                                                                          |
 
 ## 2. Crear los tres repositorios
 
-```bash
-gh repo create miorg/mi-app-tests  --private --clone
-gh repo create miorg/mi-app-agents --private --clone
-gh repo create miorg/mi-app-qe     --private --clone
-```
+En Bitbucket: **Create → Repository** (tres veces) dentro de tu workspace, con acceso privado y rama principal `main`:
+`mi-app-tests`, `mi-app-agents` y `mi-app-qe`. Clónalos con SSH o HTTPS. Si trabajas con la línea Kiro en una rama aparte, crea `kiro`
+en cada uno y úsala como base de los PR hasta decidir fusionarla.
 
-Pon `main` como rama por defecto en los tres. Si trabajas con la línea Kiro en una rama aparte (como hoy), crea
-`kiro` en cada uno y úsala como base de los PR hasta decidir fusionarla.
+Activa **Pipelines** en cada repo: _Repository settings → Pipelines → Settings → Enable Pipelines_.
 
-> Los repos del ejemplo son privados: Jenkins necesita un token con lectura sobre el de agentes (paso 8).
+Crea un **Repository access token** (_Repository settings → Security → Access tokens_) y guárdalo:
+
+| Repo            | Permisos                                   | Para qué lo usa                                        |
+| --------------- | ------------------------------------------ | ------------------------------------------------------ |
+| `mi-app-tests`  | Repositories: Write · Pull requests: Write | Jenkins hace push de la rama `qa/<clave>` y abre el PR |
+| `mi-app-agents` | Repositories: Read                         | Jenkins y las máquinas locales instalan los agentes    |
+
+Para clonar por HTTPS con un token de repositorio, el usuario es `x-token-auth` y la contraseña el token:
+`https://x-token-auth:<token>@bitbucket.org/miorg/mi-app-agents.git` (en scripts, mejor por encabezado, nunca en la URL guardada).
+
+> Si prefieres un solo token, crea uno de **workspace** con esos permisos sobre los tres repos.
 
 ## 3. Repo de agentes
 
@@ -81,6 +96,20 @@ Pon `main` como rama por defecto en los tres. Si trabajas con la línea Kiro en 
    git add -A && git commit -m "feat: agentes y skills iniciales" && git push -u origin main
    ```
 
+6. CI del repo de agentes con Bitbucket Pipelines (`bitbucket-pipelines.yml` en la raíz):
+
+   ```yaml
+   image: node:22
+   pipelines:
+     default:
+       - step:
+           name: Pruebas y generación de humo
+           caches: [node]
+           script:
+             - npm test
+             - node tools/generar.mjs --destino /tmp/destino --objetivo ambos
+   ```
+
 ## 4. Repo de pruebas
 
 1. Base: Playwright con `playwright-bdd` (Gherkin en español), TypeScript, page objects en `src/pages`, datos por ambiente en
@@ -96,6 +125,7 @@ Pon `main` como rama por defecto en los tres. Si trabajas con la línea Kiro en 
    - `tools/lib/kiro.ts` (lógica pura y probada), `tools/kiro/{instalar,ejecutar,fase,doctor}.ts` y `tools/kiro/simulador.mjs`.
    - Scripts de `package.json`: `kiro:instalar`, `kiro:ejecutar`, `kiro:fase`, `kiro:doctor`.
    - `Jenkinsfile` en la raíz.
+   - `bitbucket-pipelines.yml` (ver abajo), en lugar de `.github/workflows/`: no copies la carpeta `.github`.
    - `.gitignore`: `.kiro/agents/`, `.kiro/prompts/`, `.kiro/skills/`, `.kiro/agents-version.json`, `.rama-qa`, `.rama-base`, `.pr-url`.
    - Excluye esas carpetas generadas de ESLint, Prettier, markdownlint y secretlint.
 6. Apunta `kiro.config.json` a tu repo de agentes:
@@ -109,7 +139,44 @@ Pon `main` como rama por defecto en los tres. Si trabajas con la línea Kiro en 
    }
    ```
 
-7. Verifica local, sin cuenta de Kiro:
+7. CI del repo de pruebas con Bitbucket Pipelines (`bitbucket-pipelines.yml`):
+
+   ```yaml
+   image: node:22
+   definitions:
+     steps:
+       - step: &calidad
+           name: npm run check
+           caches: [node]
+           script:
+             - npm ci
+             - npx bddgen
+             - npm run check
+   pipelines:
+     pull-requests:
+       '**':
+         - step: *calidad
+     branches:
+       main:
+         - step: *calidad
+     custom:
+       regresion-nocturna: # programada: Repository settings → Pipelines → Schedules
+         - step:
+             name: Regresión (UI, API, k6)
+             image: mcr.microsoft.com/playwright:v1.66.0-noble
+             script:
+               - npm ci
+               - npx bddgen
+               - npx playwright test --update-snapshots=missing
+             artifacts:
+               - reports/**
+   ```
+
+   Variables seguras (_Repository settings → Pipelines → Repository variables_, marca _Secured_): `JIRA_BASE_URL`, `JIRA_EMAIL`,
+   `API_TOKEN_JIRA` y las de cada ambiente. Las ejecuciones nocturnas se programan en _Pipelines → Schedules_ apuntando al pipeline
+   `custom` (equivale a un `cron` de Actions). Ajusta la versión de la imagen de Playwright a la que use tu `package.json`.
+
+8. Verifica local, sin cuenta de Kiro:
 
    ```bash
    npm ci && npx bddgen
@@ -126,7 +193,8 @@ Pon `main` como rama por defecto en los tres. Si trabajas con la línea Kiro en 
    `smoke.sh`.
    - `bubblewrap` es obligatorio: sin él Kiro no arranca los servidores MCP en modo headless.
 2. `dashboard/` (opcional): página estática y Worker de Cloudflare; con `JENKINS_WEBHOOK_URL` y `JENKINS_WEBHOOK_TOKEN` el botón de
-   generar lanza Jenkins; sin ellos usa GitHub Actions.
+   generar lanza Jenkins. Sin GitHub, el lanzamiento de ejecuciones sueltas se hace también por Jenkins (o por la API de Pipelines de
+   Bitbucket; ver sección 15) y el historial lo publica Pipelines en una rama de datos (`dashboard-data`).
 3. `docs/`: esta guía y la de operación.
 
 ## 6. Configurar Jira
@@ -161,9 +229,11 @@ Completa `jenkins/.env`:
 | `JENKINS_URL`                                   | URL pública de Jenkins                                                                           |
 | `JIRA_WEBHOOK_TOKEN`                            | Token largo (`openssl rand -hex 24`); Jira y el dashboard lo mandan como `Authorization: Bearer` |
 | `KIRO_API_KEY`                                  | Tu clave de Kiro (vacía si usas `kiro-cli login`)                                                |
-| `GITHUB_TOKEN`                                  | `contents` y `pull requests` (escritura) en el repo de pruebas y lectura en el de agentes        |
+| `BITBUCKET_TOKEN`                               | Token de repositorio del repo de pruebas (Write + Pull requests Write)                           |
+| `AGENTS_TOKEN`                                  | Token de repositorio del repo de agentes (solo lectura)                                          |
+| `BITBUCKET_REPO`                                | `miorg/mi-app-tests` (workspace/repo)                                                            |
 | `JIRA_BASE_URL`, `JIRA_EMAIL`, `API_TOKEN_JIRA` | Datos de Jira                                                                                    |
-| `QALIDAI_TESTS_REPO`, `QALIDAI_TESTS_BRANCH`    | Tu repo de pruebas y su rama (`main`)                                                            |
+| `QALIDAI_TESTS_REPO`, `QALIDAI_TESTS_BRANCH`    | `https://bitbucket.org/miorg/mi-app-tests.git` y su rama (`main`)                                |
 
 ```bash
 docker compose -f jenkins/docker-compose.yml --env-file jenkins/.env up -d --build
@@ -173,7 +243,9 @@ Entra a `http://localhost:8080` con `admin`. El job `qalidai-qa-kiro` ya existe 
 registra el webhook y los parámetros. Si instalaste Kiro con login, ejecuta el `docker exec … kiro-cli login`.
 
 Cambia el nombre del job y de las credenciales en `casc/jenkins.yaml` y en el `Jenkinsfile` si renombras algo. Los IDs de credenciales que
-usa el `Jenkinsfile` son `kiro-api-key`, `github-token`, `jira-base-url`, `jira-email`, `jira-api-token` y `jira-webhook-token`.
+usa el `Jenkinsfile` son `kiro-api-key`, `bitbucket-token` (antes `github-token`), `agents-token`, `jira-base-url`, `jira-email`,
+`jira-api-token` y `jira-webhook-token`. Para clonar el repo de pruebas desde Jenkins agrega una credencial _Username with password_
+(`x-token-auth` + token) y úsala en el job (`credentialsId` en `casc/jenkins.yaml`).
 
 ## 9. Que Jira llegue a Jenkins
 
@@ -189,13 +261,42 @@ usa el `Jenkinsfile` son `kiro-api-key`, `github-token`, `jira-base-url`, `jira-
 3. Prueba sin Jira: `JENKINS_URL=http://localhost:8080 JENKINS_ADMIN_PASSWORD=… JIRA_WEBHOOK_TOKEN=… ./jenkins/smoke.sh PROY-1 "Por hacer"`.
    Para probar sin tocar GitHub ni Jira, ejecuta primero el job a mano con **SIMULACION** activado.
 
-## 10. Dashboard (opcional)
+## 10. Dashboard (opcional) con Bitbucket Pipelines
 
-1. En el repo de QE, secrets de Actions: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `DASHBOARD_GITHUB_TOKEN`,
-   `DASHBOARD_PASSWORD` y, para lanzar Jenkins, `JENKINS_WEBHOOK_URL` y `JENKINS_WEBHOOK_TOKEN`.
-2. Corre el workflow de despliegue; el Worker queda en `https://<nombre>.<tu-subdominio>.workers.dev`.
-3. Si usas una rama distinta de `main` para la línea Kiro, el workflow de despliegue de esa línea usa un Worker aparte para no pisar el
-   de producción.
+1. En el repo de QE, variables seguras de Pipelines: `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUNT_ID`, `DASHBOARD_PASSWORD` y, para lanzar
+   Jenkins, `JENKINS_WEBHOOK_URL` y `JENKINS_WEBHOOK_TOKEN`.
+2. `bitbucket-pipelines.yml` del repo de QE (equivale al workflow de despliegue):
+
+   ```yaml
+   image: node:22
+   pipelines:
+     branches:
+       main:
+         - step:
+             name: Desplegar dashboard (Cloudflare Workers)
+             condition:
+               changesets:
+                 includePaths: ['dashboard/**']
+             script:
+               - cd dashboard/cloudflare
+               - npx --yes wrangler@4 deploy
+               - >
+                 node -e 'const s={};for(const k of ["DASHBOARD_PASSWORD","JENKINS_WEBHOOK_URL","JENKINS_WEBHOOK_TOKEN"])
+                 if(process.env[k])s[k]=process.env[k];require("fs").writeFileSync("/tmp/secrets.json",JSON.stringify(s))'
+               - npx --yes wrangler@4 secret bulk /tmp/secrets.json
+               - rm -f /tmp/secrets.json
+       kiro: # línea Kiro: Worker aparte para no pisar el de producción
+         - step:
+             name: Desplegar dashboard (Kiro)
+             script:
+               - cd dashboard/cloudflare
+               - npx --yes wrangler@4 deploy --name qe-dashboard-kiro
+   ```
+
+3. Mientras `GITHUB_TOKEN` siga en el Worker, el dashboard intentará leer el historial de GitHub; en Bitbucket el historial debe
+   publicarse en una rama de datos desde Pipelines y el Worker leerlo por la API de Bitbucket (cambio pendiente, sección 15).
+   Sin eso el dashboard sirve la página y el botón de lanzar, no el historial.
+4. El Worker queda en `https://<nombre>.<tu-subdominio>.workers.dev`.
 
 ## 11. Verificación de punta a punta
 
@@ -209,29 +310,78 @@ usa el `Jenkinsfile` son `kiro-api-key`, `github-token`, `jira-base-url`, `jira-
 
 ## 12. Solución de problemas
 
-| Síntoma                                               | Causa y arreglo                                                                                   |
-| ----------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
-| El webhook responde 403                               | El token no coincide con `JIRA_WEBHOOK_TOKEN`                                                     |
-| Responde 200 pero no corre                            | El estado no es "Por hacer" ni "Control de calidad" (el filtro lo descarta)                       |
-| Kiro sale con 4                                       | Agente no instalado: falta `npm run kiro:instalar` o el nombre no coincide                        |
-| Kiro sale con 3                                       | Un MCP no arrancó; en Linux falta `bubblewrap`                                                    |
-| `runError` en el resumen                              | Sin sesión, clave inválida o cuota; mira `stage` y `message`                                      |
-| `PHASE=auto necesita el estado`                       | Lanzaste el job a mano sin webhook: elige la fase en `PHASE`                                      |
-| El PR no se abre                                      | Al token le falta `pull requests` (escritura)                                                     |
-| Las ramas de historia salen sin las herramientas Kiro | `ramaBase` en `kiro.config.json` no apunta a la rama que las tiene                                |
-| El build de la imagen falla en `apt` o plugins        | Tu red bloquea esos hosts: usa un espejo o permite los dominios de Debian y de plugins de Jenkins |
+| Síntoma                                               | Causa y arreglo                                                                                       |
+| ----------------------------------------------------- | ----------------------------------------------------------------------------------------------------- |
+| El webhook responde 403                               | El token no coincide con `JIRA_WEBHOOK_TOKEN`                                                         |
+| Responde 200 pero no corre                            | El estado no es "Por hacer" ni "Control de calidad" (el filtro lo descarta)                           |
+| Kiro sale con 4                                       | Agente no instalado: falta `npm run kiro:instalar` o el nombre no coincide                            |
+| Kiro sale con 3                                       | Un MCP no arrancó; en Linux falta `bubblewrap`                                                        |
+| `runError` en el resumen                              | Sin sesión, clave inválida o cuota; mira `stage` y `message`                                          |
+| `PHASE=auto necesita el estado`                       | Lanzaste el job a mano sin webhook: elige la fase en `PHASE`                                          |
+| El PR no se abre                                      | Al token de repositorio le falta _Pull requests: Write_, o la rama destino no existe                  |
+| El clon del repo de agentes pide contraseña           | Usa usuario `x-token-auth` y el token de **repositorio** (no una contraseña de aplicación)            |
+| Pipelines no arranca                                  | No está habilitado en _Repository settings → Pipelines_, o falta `bitbucket-pipelines.yml` en la rama |
+| Las ramas de historia salen sin las herramientas Kiro | `ramaBase` en `kiro.config.json` no apunta a la rama que las tiene                                    |
+| El build de la imagen falla en `apt` o plugins        | Tu red bloquea esos hosts: usa un espejo o permite los dominios de Debian y de plugins de Jenkins     |
 
 ## 13. Con Claude Code en vez de Kiro (o ambos)
 
 - `npm run kiro:instalar -- --objetivo claude` (o `ambos`) copia agentes y skills a `.claude/`.
-- En el repo de pruebas, el comando `/jira-a-pruebas <CLAVES> [tipos]` y un workflow de GitHub Actions con `anthropics/claude-code-action`
-  ejecutan el mismo flujo con `ANTHROPIC_API_KEY`.
+- En el repo de pruebas, el comando `/jira-a-pruebas <CLAVES> [tipos]` ejecuta el mismo flujo con `ANTHROPIC_API_KEY`. Para correrlo en
+  el servidor, en el `Jenkinsfile` cambia `kiro:ejecutar` por `claude -p` con el mismo prompt (o usa un pipeline `custom` de Bitbucket).
 - Los dos caminos comparten reglas (`AGENTS.md`), agentes y validaciones (`npm run check`, cobertura, CI).
 
 ## 14. Operación y buenas prácticas
 
 - Cambias un agente en el repo de agentes → `npm test` → PR → en pruebas `AGENTS_REF` fija la versión (rama, etiqueta o commit).
-- Secretos solo en Jenkins, Actions y `.env` locales; nunca en el código. El texto de Jira es **dato**, no instrucción: la guardia
+- Secretos solo en Jenkins, en variables seguras de Pipelines y en `.env` locales; nunca en el código. El texto de Jira es **dato**, no instrucción: la guardia
   `npm run guard:prompt` corre antes del agente.
 - Para otro workspace (por ejemplo Kiro Enterprise): copia los tres repos, cambia `kiro.config.json`, usa la API key que genere tu administrador
   y levanta `jenkins/` allí.
+
+## 15. Portar de GitHub a Bitbucket: cambios exactos en el código
+
+Lo que en los repos de ejemplo es de GitHub y qué poner en su lugar. Nada de esto está hecho todavía en esos repos.
+
+1. **Borra los workflows**: elimina `.github/` (workflows, `actions/setup`, plantilla de PR, `CODEOWNERS`, `dependabot.yml`). Equivalentes:
+   plantilla de PR en `.bitbucket/pull_request_template.md`, revisores por defecto en _Repository settings → Default reviewers_.
+2. **Instalar agentes desde Bitbucket** (`tools/kiro/instalar.ts`): el encabezado de autenticación usa `x-access-token`; para Bitbucket
+   cámbialo por `x-token-auth`:
+
+   ```ts
+   const cabecera = token
+     ? [
+         '-c',
+         `http.extraheader=AUTHORIZATION: basic ${Buffer.from(`x-token-auth:${token}`).toString('base64')}`,
+       ]
+     : [];
+   ```
+
+   y pon `agentes.repo` en `kiro.config.json` como `https://bitbucket.org/miorg/mi-app-agents.git`.
+
+3. **Commit, push y PR** (etapa "Commit y PR" del `Jenkinsfile`): sustituye `gh api` por la API de Bitbucket. Fragmento:
+
+   ```sh
+   repo="${BITBUCKET_REPO}"            # miorg/mi-app-tests
+   auth="AUTHORIZATION: basic $(printf 'x-token-auth:%s' "$BITBUCKET_TOKEN" | base64 -w0)"
+   git -c "http.extraheader=$auth" push -u origin "$rama"
+   body=$(jq -n --arg t "$title" --arg r "$rama" --arg b "$base" --arg d "$descripcion" \
+     '{title:$t, description:$d, source:{branch:{name:$r}}, destination:{branch:{name:$b}}, close_source_branch:true}')
+   curl -fsS -X POST "https://api.bitbucket.org/2.0/repositories/${repo}/pullrequests" \
+     -H "Authorization: Bearer $BITBUCKET_TOKEN" -H 'Content-Type: application/json' -d "$body" | jq -r '.links.html.href' | tee .pr-url
+   ```
+
+   Si el PR de esa rama ya existe, Bitbucket responde 400: consulta primero
+   `GET .../pullrequests?q=source.branch.name="$rama" AND state="OPEN"` y actualiza con `PUT .../pullrequests/{id}`.
+   En el `Jenkinsfile` usa `withCredentials([string(credentialsId: 'bitbucket-token', variable: 'BITBUCKET_TOKEN')])`.
+
+4. **Imagen de Jenkins**: `gh` ya no hace falta; quita su instalación del `Dockerfile` y deja `jq` y `curl`.
+5. **Dashboard**: el Worker lee historial y lanza ejecuciones con la API de GitHub. Para Bitbucket hay que (a) publicar el historial desde
+   Pipelines en la rama `dashboard-data` y (b) cambiar las lecturas del Worker a
+   `https://api.bitbucket.org/2.0/repositories/{repo}/src/{rama}/{ruta}` con un token de lectura. El lanzamiento de ejecuciones ya pasa por
+   Jenkins con `JENKINS_WEBHOOK_URL`. Esta es la parte más grande del port.
+6. **Referencias en docs y `AGENTS.md`**: cambia las menciones a Actions por Pipelines y ajusta enlaces a repos.
+7. **Jira ↔ Bitbucket**: conecta el workspace en _Jira → Apps → Bitbucket_ para que las ramas `qa/<clave>` y los PR aparezcan en la
+   historia (la clave de Jira en el nombre de la rama lo habilita).
+
+Si quieres que haga este port en los repos de ejemplo, dímelo y lo preparo en una rama aparte.
