@@ -184,3 +184,8 @@ Las historias del tablero **qalidai** de Jira se convierten en casos Gherkin, pr
 [yatzer507/qalidai-tests](https://github.com/yatzer507/qalidai-tests). El dashboard muestra ese repo en la pestaña **Historias de Jira**:
 cobertura por criterio, mapa de riesgo, riesgo mitigado, manual vs automatizado, ejecución por historia o tag en cualquier ambiente
 y generación de pruebas con IA a partir de claves de Jira.
+
+## Línea Kiro + Jenkins
+
+Versión del flujo con Kiro CLI como agente y Jenkins como disparador desde Jira, en la rama `claude/project-thread-dmas0c`:
+[docs/JENKINS-KIRO.md](docs/JENKINS-KIRO.md), [docs/DESDE-CERO.md](docs/DESDE-CERO.md) (proyecto nuevo de cero) y [jenkins/](jenkins/).

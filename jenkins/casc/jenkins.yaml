@@ -1,0 +1,77 @@
+# Configuration as Code: Jenkins listo para el agente de QA. Todo valor sensible viene de variables de entorno (jenkins/.env).
+jenkins:
+  systemMessage: 'Agente de QA (Kiro CLI) disparado desde Jira. Documentación: qe-framework/docs/JENKINS-KIRO.md'
+  numExecutors: 2
+  labelString: 'qa-kiro'
+  mode: EXCLUSIVE
+  securityRealm:
+    local:
+      allowsSignup: false
+      users:
+        - id: 'admin'
+          password: '${JENKINS_ADMIN_PASSWORD}'
+  authorizationStrategy:
+    loggedInUsersCanDoAnything:
+      allowAnonymousRead: false
+  crumbIssuer:
+    standard:
+      excludeClientIPFromCrumb: false
+
+unclassified:
+  location:
+    url: '${JENKINS_URL:-http://localhost:8080/}'
+
+credentials:
+  system:
+    domainCredentials:
+      - credentials:
+          - string:
+              scope: GLOBAL
+              id: 'kiro-api-key'
+              description: 'KIRO_API_KEY (vacía = usa la sesión local de kiro-cli login)'
+              secret: '${KIRO_API_KEY:-}'
+          - string:
+              scope: GLOBAL
+              id: 'github-token'
+              description: 'Token de GitHub: contents y pull requests (escritura) en qalidai-tests y lectura de qalidai-agents'
+              secret: '${GITHUB_TOKEN}'
+          - string:
+              scope: GLOBAL
+              id: 'jira-base-url'
+              description: 'URL del sitio de Jira'
+              secret: '${JIRA_BASE_URL}'
+          - string:
+              scope: GLOBAL
+              id: 'jira-email'
+              description: 'Correo de la cuenta de Jira'
+              secret: '${JIRA_EMAIL}'
+          - string:
+              scope: GLOBAL
+              id: 'jira-api-token'
+              description: 'API token de Jira'
+              secret: '${API_TOKEN_JIRA}'
+          - string:
+              scope: GLOBAL
+              id: 'jira-webhook-token'
+              description: 'Token del webhook (Authorization: Bearer ... desde Jira Automation y el dashboard)'
+              secret: '${JIRA_WEBHOOK_TOKEN}'
+
+jobs:
+  - script: >
+      pipelineJob('qalidai-qa-kiro') {
+        description('Agente de QA (Kiro CLI) por historia de Jira. Lo dispara el webhook de Jira Automation o el dashboard.')
+        definition {
+          cpsScm {
+            scm {
+              git {
+                remote { url(System.getenv('QALIDAI_TESTS_REPO') ?: 'https://github.com/yatzer507/qalidai-tests') }
+                branches(System.getenv('QALIDAI_TESTS_BRANCH') ?: 'claude/project-thread-dmas0c')
+              }
+            }
+            scriptPath('Jenkinsfile')
+            lightweight(true)
+          }
+        }
+      }
+      // Primera corrida sin historia: solo registra el webhook y los parámetros del Jenkinsfile
+      queue('qalidai-qa-kiro')

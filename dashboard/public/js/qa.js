@@ -136,7 +136,8 @@ export async function refreshQa() {
   const synced = jira?.generatedAt
     ? `Jira sincronizado ${escapeHtml(new Date(jira.generatedAt).toLocaleString('es'))}`
     : '';
-  $('qa-repo').innerHTML = [repo, synced].filter(Boolean).join(' · ');
+  const motor = config?.agent ? `Agente: ${escapeHtml(config.agent)}` : '';
+  $('qa-repo').innerHTML = [repo, motor, synced].filter(Boolean).join(' · ');
   render();
 }
 

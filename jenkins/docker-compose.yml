@@ -1,0 +1,37 @@
+# Jenkins del agente de QA:  cp jenkins/.env.example jenkins/.env  (completa los valores)  y luego
+#   docker compose -f jenkins/docker-compose.yml --env-file jenkins/.env up -d --build
+services:
+  jenkins:
+    build:
+      context: .
+    image: qalidai/jenkins-qa-kiro:latest
+    container_name: jenkins-qa-kiro
+    restart: unless-stopped
+    ports:
+      - '${JENKINS_PORT:-8080}:8080'
+    environment:
+      JENKINS_ADMIN_PASSWORD: ${JENKINS_ADMIN_PASSWORD:?define JENKINS_ADMIN_PASSWORD en jenkins/.env}
+      JENKINS_URL: ${JENKINS_URL:-http://localhost:8080/}
+      KIRO_API_KEY: ${KIRO_API_KEY:-}
+      GITHUB_TOKEN: ${GITHUB_TOKEN:-}
+      JIRA_BASE_URL: ${JIRA_BASE_URL:-https://tu-sitio.atlassian.net}
+      JIRA_EMAIL: ${JIRA_EMAIL:-}
+      API_TOKEN_JIRA: ${API_TOKEN_JIRA:-}
+      JIRA_WEBHOOK_TOKEN: ${JIRA_WEBHOOK_TOKEN:?define JIRA_WEBHOOK_TOKEN en jenkins/.env}
+      QALIDAI_TESTS_REPO: ${QALIDAI_TESTS_REPO:-https://github.com/yatzer507/qalidai-tests}
+      QALIDAI_TESTS_BRANCH: ${QALIDAI_TESTS_BRANCH:-claude/project-thread-dmas0c}
+    volumes:
+      - jenkins_home:/var/jenkins_home
+  # Opcional: expone SOLO el webhook de Jenkins a Internet con Cloudflare Tunnel (docker compose --profile tunnel up -d).
+  # En el túnel (Zero Trust → Tunnels) publica el hostname hacia http://jenkins:8080 con la ruta /generic-webhook-trigger/*.
+  cloudflared:
+    profiles: ['tunnel']
+    image: cloudflare/cloudflared:latest
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:?define CLOUDFLARE_TUNNEL_TOKEN en jenkins/.env}
+    depends_on:
+      - jenkins
+    restart: unless-stopped
+volumes:
+  jenkins_home:
