@@ -48,6 +48,15 @@ el botón de generar llama al webhook de Jenkins en vez de a GitHub Actions y la
 6. **Dashboard**: en los secrets del repo agrega `JENKINS_WEBHOOK_URL` y `JENKINS_WEBHOOK_TOKEN` y corre el workflow
    _Deploy dashboard (Kiro)_ (se despliega solo al cambiar `dashboard/` en la rama Kiro).
 
+## Versiones de los agentes (bundle)
+
+Además de clonar `qalidai-agents`, el repo de pruebas puede instalar un **bundle versionado**. Al subir una etiqueta `v*` en el repo de
+agentes, su pipeline de Bitbucket genera `qalidai-agents-<versión>.tar.gz` (+ `.sha256`) con `.kiro/` y `.claude/` ya generados y lo
+publica en Downloads. En `qalidai-tests`, `kiro.config.json` trae `agentes.bundle.url` (con `{version}`) y la versión sale de
+`AGENTS_BUNDLE_VERSION` o `agentes.bundle.version`. `npm run kiro:instalar` verifica el sha256 y falla si no coincide.
+Un archivo local también sirve: `AGENTS_BUNDLE_FILE=/ruta/qalidai-agents-1.0.0.tar.gz`. Detalle y pipeline: sección 3 de
+[DESDE-CERO.md](DESDE-CERO.md). Prioridad: `AGENTS_DIR`, bundle, clonar el repo.
+
 ## Usar los agentes sin Jenkins
 
 ```bash

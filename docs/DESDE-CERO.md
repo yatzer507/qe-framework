@@ -113,6 +113,28 @@ Para clonar por HTTPS con un token de repositorio, el usuario es `x-token-auth` 
              - node tools/generar.mjs --destino /tmp/destino --objetivo ambos
    ```
 
+7. **Publicar una versión (bundle).** El repo de pruebas no tiene que clonar el repo de agentes: puede bajar un paquete
+   versionado y verificado. Con una etiqueta `v*`, un pipeline construye `qalidai-agents-<versión>.tar.gz`
+   (`.kiro/` y `.claude/` ya generados, más `.kiro/agents-bundle.json`) y su `.sha256`, y los sube a **Downloads**:
+
+   ```yaml
+   pipelines:
+     tags:
+       'v*':
+         - step:
+             name: Publicar bundle
+             script:
+               - npm test
+               - VERSION="${BITBUCKET_TAG#v}"
+               - node tools/empaquetar.mjs --version "$VERSION" --salida dist
+               - (cd dist && sha256sum -c "qalidai-agents-$VERSION.tar.gz.sha256")
+               - for f in dist/*; do curl -sf -X POST -H "Authorization: Bearer ${BITBUCKET_DOWNLOADS_TOKEN}" -F "files=@$f" "https://api.bitbucket.org/2.0/repositories/${BITBUCKET_REPO_FULL_NAME}/downloads"; done
+   ```
+
+   Crea un repository access token con permiso de escritura en el repo de agentes, guárdalo como variable segura
+   `BITBUCKET_DOWNLOADS_TOKEN` y publica con `git tag v1.0.0 && git push origin v1.0.0`. El empaquetado es reproducible:
+   la misma versión da el mismo hash. Probar a mano: `node tools/empaquetar.mjs --version 1.0.0 --salida dist`.
+
 ## 4. Repo de pruebas
 
 1. Base: Playwright con `playwright-bdd` (Gherkin en español), TypeScript, page objects en `src/pages`, datos por ambiente en
@@ -188,6 +210,24 @@ Para clonar por HTTPS con un token de repositorio, el usuario es `x-token-auth` 
    KIRO_BIN=tools/kiro/simulador.mjs npm run kiro:ejecutar -- --claves PROY-1 --fase diseno
    npm run check
    ```
+
+### Fijar la versión de los agentes en el repo de pruebas
+
+Agrega a `kiro.config.json`, dentro de `agentes`, el origen del bundle (la versión se puede fijar ahí o con la variable
+`AGENTS_BUNDLE_VERSION` del job de Jenkins, que tiene prioridad):
+
+```json
+"bundle": {
+  "url": "https://api.bitbucket.org/2.0/repositories/<workspace>/qalidai-agents/downloads/qalidai-agents-{version}.tar.gz",
+  "version": "1.0.0"
+}
+```
+
+`npm run kiro:instalar` baja el `.tar.gz` y su `.sha256` (con `AGENTS_TOKEN` como Bearer si el repo es privado), comprueba el hash,
+borra lo generado antes y extrae `.kiro/` (y `.claude/` con `--objetivo claude|ambos`). Si el hash no coincide, falla.
+Prioridad de orígenes: `AGENTS_DIR` (copia local) → bundle (`AGENTS_BUNDLE_FILE` o URL + versión) → clonar el repo (`AGENTS_REPO`, `AGENTS_REF`).
+En Jenkins crea la credencial de texto `agents-token` con el access token de lectura de Downloads. La versión instalada queda en
+`.kiro/agents-version.json`. Actualizar agentes = publicar una etiqueta nueva y cambiar la versión: un cambio revisable, sin copiar carpetas.
 
 ## 5. Repo de QE (plataforma)
 
