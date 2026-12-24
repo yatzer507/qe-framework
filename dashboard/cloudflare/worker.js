@@ -15,6 +15,9 @@
 import { normalizeRequest, findSuite, K6_SCENARIOS } from '../public/js/catalog.js';
 import { normalizeQaRun, normalizeGenerate } from '../public/js/qa-catalog.js';
 import { isAllowedSourcePath } from '../public/js/code-model.js';
+import { can, visibleTeams } from '../public/js/access.js';
+import { authEnabled, currentUser, handleAccess, requirePermission, storeFor } from './auth.js';
+import { teamList } from '../lib/teams.js';
 
 const API = 'https://api.github.com';
 const TRACE_VIEWER = 'https://trace.playwright.dev';
@@ -44,6 +47,15 @@ export default {
   async fetch(request, env) {
     const url = new URL(request.url);
     try {
+      if (authEnabled(env)) {
+        const access = await handleAccess(request, env, url);
+        if (access) return access;
+      }
+      if (url.pathname.startsWith('/api/') || /^\/(data|runs|qa)\//.test(url.pathname)) {
+        const gate = await gateAccess(request, env, url);
+        if (gate instanceof Response) return gate;
+        env = gate;
+      }
       if (url.pathname.startsWith('/api/')) return await api(request, env, url);
       if (url.pathname.startsWith('/qa/')) {
         if (request.method !== 'GET' && request.method !== 'HEAD')
@@ -63,6 +75,84 @@ export default {
   },
 };
 
+// ---------------------------------------------------------------- acceso (usuarios, roles y equipos)
+
+const GET_RULES = [
+  [/^\/api\/qa\/(tree|source)$/, 'ver.codigo'],
+  [/^\/api\/live\/log$/, 'ver.codigo'],
+  [/^\/(api\/(runs|live|qa\/config|teams)|data|runs|qa)(\/|$)/, 'ver.metricas'],
+];
+const POST_RULES = {
+  '/api/runs': 'lanzar.ejecucion',
+  '/api/qa/runs': 'lanzar.ejecucion',
+  '/api/qa/generate': 'lanzar.generacion',
+};
+
+/**
+ * Con control de acceso activo (D1 + SESSION_SECRET) exige sesión y permiso en cada ruta de datos y de lanzamiento,
+ * y limita las rutas del repo de pruebas al equipo pedido (?team= o campo team). Devuelve el env que deben usar
+ * los handlers (con el repo del equipo) o una Response de error.
+ * Sin control de acceso (modo local o sin D1) todo sigue como antes.
+ */
+async function gateAccess(request, env, url) {
+  const path = url.pathname;
+  if (path === '/api/config') return env;
+  const teams = teamList();
+  if (!authEnabled(env)) {
+    if (path === '/api/teams') return json(200, { teams, user: null });
+    return env;
+  }
+  const user = await currentUser(request, env);
+  const rule = request.method === 'POST' ? POST_RULES[path] : GET_RULES.find(([re]) => re.test(path))?.[1];
+  if (!rule)
+    return request.method === 'GET' || request.method === 'HEAD'
+      ? requirePermission(user, 'ver.metricas') || env
+      : json(404, { error: 'Ruta no encontrada' });
+  const denied = requirePermission(user, rule);
+  if (denied) return denied;
+  if (path === '/api/teams') return json(200, { teams: visibleTeams(user, teams) });
+  const team = isTeamScoped(url) ? await teamOf(request, url, user, teams) : null;
+  if (!team)
+    return isTeamScoped(url)
+      ? json(404, { error: 'Equipo no encontrado' })
+      : audited(env, user, request, path, env);
+  if (!can(user, rule, team.id)) return json(403, { error: 'No tienes acceso a este equipo' });
+  if (!team.testsRepo)
+    return json(404, { error: 'Este equipo aún no tiene repositorio de pruebas (datos de muestra)' });
+  return audited(env, user, request, path, { ...env, TESTS_REPO: team.testsRepo });
+}
+
+/** Rutas del repo de pruebas de un equipo. Lo en vivo también lo es, salvo lo del framework base (repo=framework). */
+function isTeamScoped(url) {
+  if (url.pathname.startsWith('/api/live')) return url.searchParams.get('repo') !== 'framework';
+  return url.pathname.startsWith('/qa/') || url.pathname.startsWith('/api/qa/');
+}
+
+/** Equipo pedido (?team= o campo team del cuerpo); sin pedirlo, el primero de la persona que tenga repo. */
+async function teamOf(request, url, user, teams) {
+  const readTeam = async () => {
+    const body = await request
+      .clone()
+      .json()
+      .catch(() => ({}));
+    return body?.team;
+  };
+  const wanted = url.searchParams.get('team') || (request.method === 'POST' ? await readTeam() : null);
+  return wanted ? teams.find((t) => t.id === wanted) : visibleTeams(user, teams).find((t) => t.testsRepo);
+}
+
+async function audited(env, user, request, path, next) {
+  if (request.method === 'POST') {
+    await storeFor(env).log({
+      actor: user.username,
+      action: 'lanzar',
+      target: path,
+      detail: next.TESTS_REPO || '',
+    });
+  }
+  return next;
+}
+
 // ---------------------------------------------------------------- API
 
 /** Controles comunes de las rutas que lanzan trabajo: origen, JSON, clave del dashboard y token. */
@@ -74,6 +164,7 @@ async function guard(request, env, url) {
     return json(415, { error: 'Se esperaba JSON' });
   }
   if (
+    !authEnabled(env) &&
     env.DASHBOARD_PASSWORD &&
     !(await safeEqual(request.headers.get('X-Dashboard-Key') || '', env.DASHBOARD_PASSWORD))
   ) {
@@ -90,7 +181,8 @@ async function api(request, env, url) {
     return json(200, {
       mode: 'cloudflare',
       repo: env.GITHUB_REPO,
-      protected: !!env.DASHBOARD_PASSWORD,
+      protected: !authEnabled(env) && !!env.DASHBOARD_PASSWORD,
+      auth: authEnabled(env),
       canRun: !!env.GITHUB_TOKEN,
     });
   }

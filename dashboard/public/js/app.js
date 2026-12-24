@@ -15,6 +15,9 @@ import { initTheme, onThemeChange } from './theme.js';
 import { initExplorer, refreshExplorer, openScenario } from './explorer.js';
 import { initLive, setLiveActive, refreshLive } from './live.js';
 import { showFlow } from './flow.js';
+import { allowed, initSession, session, setTeam } from './session.js';
+import { showPortfolio, showSprint, showPdlc } from './views-teams.js';
+import { showAdmin } from './admin.js';
 
 const $ = (id) => document.getElementById(id);
 const POLL_MS = 15_000;
@@ -38,6 +41,7 @@ let pollTimer = null;
 // ---------------------------------------------------------------- arranque
 
 async function init() {
+  await initSession();
   const backend = await detectBackend();
   if (!backend) {
     $('mode-badge').textContent = 'Sin servidor';
@@ -145,6 +149,10 @@ function bindEvents() {
 // ---------------------------------------------------------------- vistas (menú lateral)
 
 const VIEWS = {
+  sprint: 'Sprint del equipo',
+  pdlc: 'Métricas por fase del producto (PDLC)',
+  portafolio: 'Vista de líderes: todos los equipos',
+  usuarios: 'Usuarios y permisos',
   resumen: 'Resumen de calidad',
   historias: 'Historias de Jira',
   casos: 'Casos de prueba y código',
@@ -178,8 +186,23 @@ async function goToScenario(storyKey, name, tab) {
   openScenario(storyKey, name, tab);
 }
 
+/** Vista de inicio según el rol: liderazgo ve el portafolio; QE, su sprint; el resto, el resumen. */
+function defaultView() {
+  if (allowed('ver.portafolio') && !allowed('lanzar.ejecucion')) return 'portafolio';
+  return allowed('lanzar.ejecucion') && session.authOn ? 'sprint' : 'resumen';
+}
+
+/** Permiso que pide cada vista (la que no está aquí es de lectura general). */
+const VIEW_PERM = {
+  casos: 'ver.codigo',
+  lanzar: 'lanzar.ejecucion',
+  portafolio: 'ver.portafolio',
+  usuarios: 'gestionar.usuarios',
+};
+
 async function selectView(raw) {
-  const name = VIEWS[ALIASES[raw] || raw] ? ALIASES[raw] || raw : 'resumen';
+  const wanted = VIEWS[ALIASES[raw] || raw] ? ALIASES[raw] || raw : 'resumen';
+  const name = !VIEW_PERM[wanted] || allowed(VIEW_PERM[wanted]) ? wanted : 'resumen';
   current = name;
   for (const view of Object.keys(VIEWS)) {
     $(`view-${view}`).classList.toggle('hidden', view !== name);
@@ -192,7 +215,7 @@ async function selectView(raw) {
   document.title = `${VIEWS[name]} · QE Dashboard`;
   closeMenu();
   // El aviso "sin datos" y el repo de pruebas solo aplican a las vistas de calidad.
-  const isQa = name !== 'framework';
+  const isQa = !['framework', 'usuarios', 'portafolio'].includes(name);
   $('qa-repo').classList.toggle('hidden', !isQa);
   if (!isQa) $('qa-empty').classList.add('hidden');
   setLiveActive(name === 'ejecuciones');
@@ -203,6 +226,16 @@ async function selectView(raw) {
   }
   if (name === 'framework') renderChartArea();
   if (name === 'flujo') await showFlow(flowElements());
+  if (name === 'sprint') await showSprint(qaState());
+  if (name === 'pdlc') await showPdlc(qaState());
+  if (name === 'portafolio') {
+    await showPortfolio(qaState(), (teamId) => {
+      setTeam(teamId);
+      location.hash = 'sprint';
+      location.reload();
+    });
+  }
+  if (name === 'usuarios') await showAdmin();
 }
 
 function flowElements() {
@@ -237,7 +270,7 @@ function bindViews() {
     if (explorerReady) refreshExplorer();
     if (current === 'ejecuciones') refreshLive();
   });
-  selectView(location.hash.slice(1) || 'resumen');
+  selectView(location.hash.slice(1) || defaultView());
 }
 
 // ---------------------------------------------------------------- acciones

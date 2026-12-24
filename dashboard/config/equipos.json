@@ -1,0 +1,58 @@
+{
+  "_nota": "Equipos que ve el dashboard. 'testsRepo' = repo de pruebas del equipo (su rama dashboard-data publica qa/*.json). Los equipos con 'muestra' usan datos de ejemplo hasta que tengan su propio repo.",
+  "equipos": [
+    {
+      "id": "qalidai",
+      "nombre": "Qalidai (SCRUM)",
+      "jira": "SCRUM",
+      "testsRepo": "yatzer507/qalidai-tests",
+      "sprint": { "id": "actual", "nombre": "Sprint actual" }
+    },
+    {
+      "id": "pagos",
+      "nombre": "Pagos",
+      "jira": "PAG",
+      "muestra": true,
+      "sprint": { "id": "s14", "nombre": "Sprint 14", "inicio": "2026-12-07", "fin": "2026-12-20" },
+      "snapshot": {
+        "historias": 12,
+        "criterios": { "total": 58, "cubiertos": 54 },
+        "riesgoAlto": { "total": 9, "automatizados": 8 },
+        "casos": { "total": 140, "automatizados": 126 },
+        "ejecucion": { "tasaPaso": 94.2, "inestablesPct": 3.1, "duracionMin": 14 },
+        "bugs": {
+          "abiertos": { "critico": 0, "alto": 3, "medio": 4, "bajo": 2 },
+          "escapados": 1,
+          "diasCorreccion": 3.4
+        },
+        "ciclo": { "historiaAPruebasDias": 1.8, "preguntasPrdAbiertas": 2 },
+        "diseno": { "diferencias": 3 },
+        "semaforo": "amarillo",
+        "tendencia": [91, 92.5, 93.1, 92.8, 94.2]
+      }
+    },
+    {
+      "id": "onboarding",
+      "nombre": "Onboarding",
+      "jira": "ONB",
+      "muestra": true,
+      "sprint": { "id": "s14", "nombre": "Sprint 14", "inicio": "2026-12-07", "fin": "2026-12-20" },
+      "snapshot": {
+        "historias": 8,
+        "criterios": { "total": 33, "cubiertos": 33 },
+        "riesgoAlto": { "total": 3, "automatizados": 3 },
+        "casos": { "total": 71, "automatizados": 66 },
+        "ejecucion": { "tasaPaso": 98.6, "inestablesPct": 0.9, "duracionMin": 9 },
+        "bugs": {
+          "abiertos": { "critico": 0, "alto": 0, "medio": 2, "bajo": 3 },
+          "escapados": 0,
+          "diasCorreccion": 2.1
+        },
+        "ciclo": { "historiaAPruebasDias": 1.1, "preguntasPrdAbiertas": 0 },
+        "diseno": { "diferencias": 0 },
+        "semaforo": "verde",
+        "tendencia": [96, 97.2, 97.9, 98.1, 98.6]
+      }
+    }
+  ]
+}

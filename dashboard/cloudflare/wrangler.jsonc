@@ -21,6 +21,10 @@
     "TESTS_WORKFLOW": "ci.yml",
     "TESTS_GENERATE_WORKFLOW": "generate-from-jira.yml",
   },
+  // Usuarios y auditoría. Sin database_id: wrangler crea la base la primera vez (o la conecta por nombre si ya existe).
+  // El esquema se aplica en el workflow de despliegue (schema.sql, idempotente).
+  "d1_databases": [{ "binding": "DB", "database_name": "qe-dashboard" }],
   "observability": { "enabled": true },
-  // Secrets (no van aquí): GITHUB_TOKEN y DASHBOARD_PASSWORD. Ver dashboard/README.md
+  // Secrets (no van aquí): GITHUB_TOKEN, DASHBOARD_PASSWORD (modo sin usuarios) y, para el login por usuarios,
+  // SESSION_SECRET, ADMIN_USER y ADMIN_PASSWORD. Ver dashboard/README.md y docs/ACCESO-Y-METRICAS.md
 }
