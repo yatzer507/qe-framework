@@ -33,7 +33,7 @@ jobs:
           fi
       - uses: actions/checkout@v5
         if: steps.creds.outputs.ready == 'true'
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@v7
         if: steps.creds.outputs.ready == 'true'
         with:
           node-version-file: .nvmrc
