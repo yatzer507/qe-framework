@@ -29,6 +29,22 @@
           <div><strong>QE Dashboard</strong><span class="side-sub">Calidad de punta a punta</span></div>
         </div>
         <nav class="side-nav" aria-label="Vistas">
+          <p class="side-label" data-perm="ver.metricas">Mi equipo</p>
+          <a href="#sprint" class="nav-item" data-view="sprint" data-perm="ver.metricas"
+            ><svg viewBox="0 0 24 24" aria-hidden="true" class="ico">
+              <path d="M4 5h16v14H4zM4 10h16M9 5v14" /></svg
+            ><span>Sprint</span></a
+          >
+          <a href="#pdlc" class="nav-item" data-view="pdlc" data-perm="ver.metricas"
+            ><svg viewBox="0 0 24 24" aria-hidden="true" class="ico">
+              <path d="M3 12a9 9 0 1 0 18 0 9 9 0 0 0-18 0M12 7v5l3 2" /></svg
+            ><span>Métricas PDLC</span></a
+          >
+          <a href="#portafolio" class="nav-item" data-view="portafolio" data-perm="ver.portafolio"
+            ><svg viewBox="0 0 24 24" aria-hidden="true" class="ico">
+              <path d="M3 20V10l5-3 4 3 5-5 4 3v12zM3 20h18" /></svg
+            ><span>Vista de líderes</span></a
+          >
           <p class="side-label">Calidad (Jira)</p>
           <a href="#resumen" class="nav-item" data-view="resumen"
             ><svg viewBox="0 0 24 24" aria-hidden="true" class="ico">
@@ -40,7 +56,7 @@
               <path d="M4 4h16v4H4zM4 10h16v4H4zM4 16h10v4H4z" /></svg
             ><span>Historias de Jira</span></a
           >
-          <a href="#casos" class="nav-item" data-view="casos"
+          <a href="#casos" class="nav-item" data-view="casos" data-perm="ver.codigo"
             ><svg viewBox="0 0 24 24" aria-hidden="true" class="ico">
               <path d="M8 4 3 12l5 8M16 4l5 8-5 8" /></svg
             ><span>Casos y código</span></a
@@ -59,7 +75,7 @@
               <path d="M4 5h6v4H4zM14 15h6v4h-6zM14 5h6v4h-6zM7 9v4h10v2M17 9v2" /></svg
             ><span>Flujo QA</span></a
           >
-          <a href="#lanzar" class="nav-item" data-view="lanzar"
+          <a href="#lanzar" class="nav-item" data-view="lanzar" data-perm="lanzar.ejecucion"
             ><svg viewBox="0 0 24 24" aria-hidden="true" class="ico">
               <path d="M12 2c3 2 5 6 5 10l-5 5-5-5c0-4 2-8 5-10zM9 18l-3 3M15 18l3 3" /></svg
             ><span>Ejecutar o generar</span></a
@@ -69,8 +85,25 @@
             ><svg viewBox="0 0 24 24" aria-hidden="true" class="ico"><path d="M4 6h16M4 12h16M4 18h16" /></svg
             ><span>Framework</span></a
           >
+          <p class="side-label" data-perm="gestionar.usuarios">Administración</p>
+          <a href="#usuarios" class="nav-item" data-view="usuarios" data-perm="gestionar.usuarios"
+            ><svg viewBox="0 0 24 24" aria-hidden="true" class="ico">
+              <path d="M16 11a4 4 0 1 0-8 0 4 4 0 0 0 8 0M4 21a8 8 0 0 1 16 0" /></svg
+            ><span>Usuarios y permisos</span></a
+          >
         </nav>
         <div class="side-foot">
+          <label class="team-switch hidden"
+            ><span class="side-label">Equipo</span
+            ><select id="team-select" aria-label="Equipo activo"></select
+          ></label>
+          <div class="user-box hidden" id="user-box">
+            <strong id="user-name"></strong><span class="side-sub" id="user-role"></span>
+            <div class="user-actions">
+              <button type="button" class="btn small ghost" id="password-btn">Contraseña</button>
+              <button type="button" class="btn small ghost" id="logout-btn">Salir</button>
+            </div>
+          </div>
           <span class="mode" id="mode-badge">Cargando…</span>
         </div>
       </aside>
@@ -132,6 +165,19 @@
 
         <div id="content" tabindex="-1">
           <p class="empty hidden" id="qa-empty"></p>
+
+          <main id="view-sprint" class="view hidden" aria-labelledby="view-title">
+            <div id="sp-body"></div>
+          </main>
+          <main id="view-pdlc" class="view hidden" aria-labelledby="view-title">
+            <div id="pdlc-body"></div>
+          </main>
+          <main id="view-portafolio" class="view hidden" aria-labelledby="view-title">
+            <div id="pf-body"></div>
+          </main>
+          <main id="view-usuarios" class="view hidden" aria-labelledby="view-title">
+            <div id="adm-body"></div>
+          </main>
 
           <main id="view-resumen" class="view" aria-labelledby="view-title">
             <section class="verdict" id="qa-verdict" aria-live="polite"></section>
@@ -642,6 +688,18 @@
         <div class="viewer-body" id="viewer-body"></div>
       </div>
     </div>
+
+    <dialog id="login-dialog" aria-labelledby="login-title">
+      <form id="login-form" class="dialog-body" novalidate>
+        <h2 id="login-title">Iniciar sesión</h2>
+        <label class="field"><span>Usuario</span><input id="login-user" autocomplete="username" /></label>
+        <label class="field"
+          ><span>Contraseña</span><input type="password" id="login-pass" autocomplete="current-password"
+        /></label>
+        <p class="notice" id="login-msg" role="alert"></p>
+        <div class="dialog-actions"><button type="submit" class="btn primary">Entrar</button></div>
+      </form>
+    </dialog>
 
     <dialog id="key-dialog">
       <form method="dialog" class="dialog-body">

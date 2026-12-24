@@ -91,6 +91,12 @@ Despliegue manual, si lo prefieres: `npx wrangler deploy --config dashboard/clou
 y `npx wrangler secret put GITHUB_TOKEN --config dashboard/cloudflare/wrangler.jsonc`.
 Para otro repo o nombre de Worker, cambia `vars` y `name` en `dashboard/cloudflare/wrangler.jsonc`.
 
+## Usuarios, roles y vista de líderes
+
+El Worker puede exigir inicio de sesión con roles (administración, liderazgo, QE, lectura), permisos por equipo,
+auditoría, una vista de sprint para QE, una vista panorámica de equipos para liderazgo y métricas por fase del
+producto (PDLC). Cómo activarlo y qué mide cada indicador: [docs/ACCESO-Y-METRICAS.md](../docs/ACCESO-Y-METRICAS.md).
+
 ## Cómo está hecho
 
 ```text

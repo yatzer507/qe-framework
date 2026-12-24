@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { normalizeRequest, playwrightArgs, k6Args, findSuite } from './public/js/catalog.js';
 import { summarizePlaywright, summarizeK6, readJson, stripAnsi } from './lib/summarize.js';
 import { isAllowedSourcePath } from './public/js/code-model.js';
+import { teamList } from './lib/teams.js';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const ROOT = path.resolve(HERE, '..');
@@ -307,6 +308,9 @@ const server = http.createServer(async (req, res) => {
         return json(res, 200, { mode: 'local', running: current?.run.id || null, k6: k6Available() });
       }
       if (req.method === 'GET' && url.pathname === '/api/runs') return json(res, 200, history);
+      if (req.method === 'GET' && url.pathname === '/api/teams') {
+        return json(res, 200, { teams: teamList() });
+      }
       if (req.method === 'GET' && url.pathname === '/api/qa/config') {
         return json(res, 200, {
           repo: null,
