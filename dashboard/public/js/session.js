@@ -46,7 +46,7 @@ export const api = request;
 
 // ---------------------------------------------------------------- fetch con equipo
 
-const TEAM_PATH = /^(qa\/|api\/qa\/)/;
+const TEAM_PATH = /^(qa\/|api\/qa\/|api\/live)/;
 
 /** Añade el equipo activo a las rutas del repo de pruebas (?team=) y a los POST de lanzamiento. */
 function installFetch() {

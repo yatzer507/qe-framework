@@ -32,7 +32,8 @@ antes (clave única `DASHBOARD_PASSWORD` para lanzar).
 1. En los secrets del repo agrega `DASHBOARD_SESSION_SECRET` (texto aleatorio largo, por ejemplo
    `openssl rand -base64 48`), `DASHBOARD_ADMIN_USER` y `DASHBOARD_ADMIN_PASSWORD` (mínimo 10 caracteres).
 2. El token `CLOUDFLARE_API_TOKEN` necesita permiso **D1: Edit** además de Workers.
-3. Despliega (al fusionar a `main` corre solo). El despliegue crea la base `qe-dashboard`, aplica
+3. Despliega con el workflow «Deploy dashboard» (manual, o solo al cambiar `dashboard/` en `main`). Sin
+   `DASHBOARD_SESSION_SECRET` se despliega sin D1 y sin login. El despliegue crea la base `qe-dashboard`, aplica
    `dashboard/cloudflare/schema.sql` y sube los secrets.
 4. Entra con el administrador inicial. La primera vez que alguien inicia sesión con esas credenciales y no hay
    usuarios, se crea la cuenta; después ya no se usan para nada. Crea el resto desde «Usuarios y permisos».

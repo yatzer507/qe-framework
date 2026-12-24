@@ -57,9 +57,11 @@ jobs:
         if: ${{ steps.creds.outputs.ok == 'true' }}
         working-directory: dashboard/cloudflare
         run: |
+          # Sin DASHBOARD_SESSION_SECRET no hay login por usuarios: se despliega sin D1 (no exige el permiso D1: Edit)
+          [ -n "$SESSION_SECRET" ] || sed -i '/"d1_databases"/d' wrangler.jsonc
           npx --yes wrangler@4 deploy
           # Esquema de usuarios y auditoría (idempotente: CREATE ... IF NOT EXISTS)
-          npx --yes wrangler@4 d1 execute qe-dashboard --remote --file schema.sql
+          [ -z "$SESSION_SECRET" ] || npx --yes wrangler@4 d1 execute qe-dashboard --remote --file schema.sql
           # Secrets del Worker: solo los que tienen valor (se leen del entorno, no se imprimen)
           node -e '
             const s = {};

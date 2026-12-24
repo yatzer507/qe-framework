@@ -111,24 +111,34 @@ async function gateAccess(request, env, url) {
   const denied = requirePermission(user, rule);
   if (denied) return denied;
   if (path === '/api/teams') return json(200, { teams: visibleTeams(user, teams) });
-  const teamScoped = path.startsWith('/qa/') || path.startsWith('/api/qa/');
-  if (!teamScoped) return audited(env, user, request, path, env);
-  const body =
-    request.method === 'POST'
-      ? await request
-          .clone()
-          .json()
-          .catch(() => ({}))
-      : {};
-  const wanted = url.searchParams.get('team') || body.team;
-  const team = wanted
-    ? teams.find((t) => t.id === wanted)
-    : visibleTeams(user, teams).find((t) => t.testsRepo);
-  if (!team) return json(404, { error: 'Equipo no encontrado' });
+  const team = isTeamScoped(url) ? await teamOf(request, url, user, teams) : null;
+  if (!team)
+    return isTeamScoped(url)
+      ? json(404, { error: 'Equipo no encontrado' })
+      : audited(env, user, request, path, env);
   if (!can(user, rule, team.id)) return json(403, { error: 'No tienes acceso a este equipo' });
   if (!team.testsRepo)
     return json(404, { error: 'Este equipo aún no tiene repositorio de pruebas (datos de muestra)' });
   return audited(env, user, request, path, { ...env, TESTS_REPO: team.testsRepo });
+}
+
+/** Rutas del repo de pruebas de un equipo. Lo en vivo también lo es, salvo lo del framework base (repo=framework). */
+function isTeamScoped(url) {
+  if (url.pathname.startsWith('/api/live')) return url.searchParams.get('repo') !== 'framework';
+  return url.pathname.startsWith('/qa/') || url.pathname.startsWith('/api/qa/');
+}
+
+/** Equipo pedido (?team= o campo team del cuerpo); sin pedirlo, el primero de la persona que tenga repo. */
+async function teamOf(request, url, user, teams) {
+  const readTeam = async () => {
+    const body = await request
+      .clone()
+      .json()
+      .catch(() => ({}));
+    return body?.team;
+  };
+  const wanted = url.searchParams.get('team') || (request.method === 'POST' ? await readTeam() : null);
+  return wanted ? teams.find((t) => t.id === wanted) : visibleTeams(user, teams).find((t) => t.testsRepo);
 }
 
 async function audited(env, user, request, path, next) {

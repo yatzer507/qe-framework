@@ -77,6 +77,15 @@ describe('el Worker con control de acceso', () => {
   test('un QE no lee el código de un equipo que no es suyo', async () => {
     assert.equal((await send('GET', '/api/qa/tree?team=qalidai', undefined, qe)).status, 403);
   });
+  test('las ejecuciones en vivo y sus logs también se limitan al equipo', async () => {
+    assert.equal((await send('GET', '/api/live?repo=tests&team=qalidai', undefined, qe)).status, 403);
+    assert.equal(
+      (await send('GET', '/api/live/log?repo=tests&job=1&team=qalidai', undefined, qe)).status,
+      403,
+    );
+    // Con permiso pasa el control de acceso y se detiene después, por falta de GITHUB_TOKEN en la prueba.
+    assert.equal((await send('GET', '/api/live?repo=tests&team=qalidai', undefined, lider)).status, 503);
+  });
   test('los estáticos de la página siguen siendo públicos', async () => {
     assert.equal(await (await send('GET', '/index.html')).text(), 'estático');
   });
